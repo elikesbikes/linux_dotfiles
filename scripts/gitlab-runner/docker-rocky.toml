@@ -2,7 +2,10 @@
 # Template for gitlab-runner-docker-proton.sh: @TOKEN@ is replaced in memory with "gitlab-runner token - rocky-docker"
 # and @TOKEN_BRANCHES@ with "gitlab-runner token - rocky-docker-branches" from Proton; the result goes into the
 # container's tmpfs. No secret in this file.
-concurrent = 1
+# Jobs at once across both runners below. Was 1 (the default) until 2026-11-28: a 10-second check job then waited
+# 9 to 20 minutes behind a test job, and five merge requests queued for an evening. rocky has 24 cores; the mcc
+# test job uses 6.
+concurrent = 4
 check_interval = 0
 connection_max_age = "15m0s"
 shutdown_timeout = 0

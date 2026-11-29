@@ -7,6 +7,17 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.22.1] - 2026-11-28
+
+### Changed
+- `scripts/checkmk-local/tailscale_peers` v1.0.1 and its `README.md` (rev 2): the every-minute schedule is no longer a
+  crontab line on hailmary. n8n workflow "MCC — Tailscale Check" calls the MCC runner (`/run/tailscale-check`), which
+  runs the script with `--spool` (mcc#252, mcc#253; owner rule: no cron jobs, n8n orchestrates every scheduled job).
+  Docs and docstring only; the check's code and output are unchanged. Verified on hailmary 2026-11-28: crontab line
+  removed, spool file still rewritten every minute by n8n-triggered runs.
+
+---
+
 ## [v1.22.0] - 2026-11-28
 
 ### Added

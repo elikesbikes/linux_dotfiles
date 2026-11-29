@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""CheckMK check "Tailscale" for every always-up host, from ONE place (v1.0.0, linux_dotfiles v1.22.0).
+"""CheckMK check "Tailscale" for every always-up host, from ONE place (v1.0.1, linux_dotfiles v1.22.1).
 
-Runs on the CheckMK host (hailmary) as ecloaiza, from cron every minute:
-
-    * * * * * ~/devops/github/linux_dotfiles/scripts/checkmk-local/tailscale_peers --spool
+Runs on the CheckMK host (hailmary) as ecloaiza, every minute. The schedule is an n8n workflow, not a crontab line
+(owner rule: n8n orchestrates every scheduled job): "MCC - Tailscale Check" -> MCC runner POST /run/tailscale-check
+-> this script with --spool (mcc: domains/infra/tools/tailscale_check.py).
 
 It reads this host's own view of the tailnet (`tailscale status --json`, no API key) and writes one service "Tailscale"
 per host of tailscale-hosts.conf into the agent's spool folder, as piggyback data: CheckMK attaches each block to the
@@ -16,7 +16,7 @@ Per host:   CRIT  not in the tailnet (removed or logged out), node key expired, 
 This host:  CRIT  tailscaled not answering, or not logged in / stopped (BackendState is not "Running")
             WARN  Tailscale reports a health problem
 If this host's own Tailscale is down it cannot see the others: they go UNKNOWN, not CRIT, so one fault is one alert.
-The spool file is valid for SPOOL_SECONDS; if cron stops, the services go stale instead of staying green.
+The spool file is valid for SPOOL_SECONDS; if the schedule stops, the services go stale instead of staying green.
 """
 import datetime
 import json

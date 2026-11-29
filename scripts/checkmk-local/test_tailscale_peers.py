@@ -111,6 +111,13 @@ def test_the_host_list_file_is_read_with_comments_and_mappings(tmp_path):
     assert [h for h, _ in tp.load_hosts(HERE / "tailscale-hosts.conf")][:2] == ["hailmary", "router-prod-1b"]
 
 
+def test_the_output_hands_the_local_section_back_to_this_host_after_the_last_piggyback_block():
+    # In the agent's local folder a later script's lines follow this output: they must not land in no section.
+    out = tp.report([("hailmary", "hailmary"), ("homenas", "homenas")], _status(_peer("homenas")), None, NOW, me="hailmary")
+    lines = out.strip().split("\n")
+    assert lines[-2:] == ["<<<<>>>>", "<<<local:sep(0)>>>"]
+
+
 def test_spool_mode_writes_one_complete_file_and_leaves_no_temp_file(tmp_path):
     fixture = tmp_path / "status.json"
     fixture.write_text(json.dumps(_status(_peer("router-prod-1b"), _peer("homenas"))))

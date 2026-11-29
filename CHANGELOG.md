@@ -7,6 +7,17 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.23.0] - 2026-11-28
+
+### Changed
+- `scripts/checkmk-local/tailscale_peers` v1.1.0 (`README.md` rev 3): the check is run by the CheckMK agent itself, from
+  a root-owned copy in `/usr/lib/check_mk_agent/local/` on hailmary, instead of n8n → MCC runner → spool file. Owner
+  rule 2026-11-28: n8n orchestrates jobs, it is not a monitoring solution. The output now ends with a
+  `<<<local:sep(0)>>>` header so a local check run after it is still read as hailmary's. `--spool` still works until
+  the n8n feeder is removed in mcc. Tested: 13 tests.
+
+---
+
 ## [v1.22.1] - 2026-11-28
 
 ### Changed

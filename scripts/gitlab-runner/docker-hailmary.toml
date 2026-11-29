@@ -2,7 +2,9 @@
 # (~/devops/docker/gitlab, service gitlab-runner). Template for gitlab-runner-docker-proton.sh: the token
 # placeholder is replaced in memory with "gitlab-runner token - hailmary-docker" from Proton and the result goes
 # into the container's tmpfs. No secret in this file. url is the GitLab container's name on the frontend network.
-concurrent = 1
+# Jobs at once. Was 1 (the default) until 2026-11-28: a 10-second check job then waited minutes behind a test job.
+# 2, not more: hailmary is production, and two mcc test jobs at 6 workers each is half of its 24 cores.
+concurrent = 2
 check_interval = 0
 shutdown_timeout = 0
 

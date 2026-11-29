@@ -28,7 +28,7 @@ def _peer(name, online=True, expiry=None, expired=False, last_seen="0001-01-01T0
 
 def _status(*peers, backend="Running", health=None, self_expiry="2027-01-14T14:42:56Z"):
     return {"BackendState": backend, "Health": health or [],
-            "Self": {"HostName": "hailmary", "TailscaleIPs": ["100.118.139.6"], "KeyExpiry": self_expiry},
+            "Self": {"HostName": "hailmary", "TailscaleIPs": ["100.64.0.1"], "KeyExpiry": self_expiry},
             "Peer": {str(i): p for i, p in enumerate(peers)}}
 
 

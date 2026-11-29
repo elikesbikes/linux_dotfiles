@@ -7,6 +7,20 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.22.0] - 2026-11-28
+
+### Added
+- `scripts/checkmk-local/tailscale_peers` v1.0.0 (+ `tailscale-hosts.conf`, `README.md`): one CheckMK service
+  "Tailscale" for every always-up host, produced on hailmary from its own `tailscale status --json` and delivered as
+  piggyback data through the agent's spool folder (ecloaiza's cron, every minute; no root, no API key, nothing installed
+  on the monitored hosts). CRIT when a host is offline in the tailnet, its node key expired or it left the tailnet;
+  WARN when the key expires within 14 days; hailmary itself is CRIT when logged out or stopped, and then the others
+  are UNKNOWN. Hosts: hailmary, router-prod-1b, homenas, endurance, lander, proxmox-prod-5s, nursfly-nvr, nvr-prod-2.
+  The router had been without Tailscale since the UniFi OS 6 upgrade and nothing alerted (adastra#150). Tested: 12
+  tests (1 mutation caught).
+
+---
+
 ## [v1.21.2] - 2026-11-25
 
 ### Security

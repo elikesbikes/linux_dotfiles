@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""CheckMK check "Tailscale" for every always-up host, from ONE place (v1.0.0, linux_dotfiles v1.22.0).
+
+Runs on the CheckMK host (hailmary) as ecloaiza, from cron every minute:
+
+    * * * * * ~/devops/github/linux_dotfiles/scripts/checkmk-local/tailscale_peers --spool
+
+It reads this host's own view of the tailnet (`tailscale status --json`, no API key) and writes one service "Tailscale"
+per host of tailscale-hosts.conf into the agent's spool folder, as piggyback data: CheckMK attaches each block to the
+host of that name. Nothing is installed on the monitored hosts, so a router firmware upgrade or a NAS update cannot
+remove the check (the router lost Tailscale for two weeks after the UniFi OS 6 upgrade, adastra#150, unnoticed).
+
+Per host:   CRIT  not in the tailnet (removed or logged out), node key expired, offline
+            WARN  node key expires within WARN_DAYS (CRIT within CRIT_DAYS)
+            OK    online
+This host:  CRIT  tailscaled not answering, or not logged in / stopped (BackendState is not "Running")
+            WARN  Tailscale reports a health problem
+If this host's own Tailscale is down it cannot see the others: they go UNKNOWN, not CRIT, so one fault is one alert.
+The spool file is valid for SPOOL_SECONDS; if cron stops, the services go stale instead of staying green.
+"""
+import datetime
+import json
+import os
+import socket
+import subprocess
+import sys
+from pathlib import Path
+
+WARN_DAYS, CRIT_DAYS = 14, 3
+SPOOL_SECONDS = 300
+SPOOL_DIR = Path(os.environ.get("MK_SPOOLDIR", "/var/lib/check_mk_agent/spool"))
+HOSTS_FILE = Path(os.environ.get("TAILSCALE_HOSTS_FILE", Path(__file__).resolve().parent / "tailscale-hosts.conf"))
+SERVICE = '"Tailscale"'
+OK, WARN, CRIT, UNKNOWN = 0, 1, 2, 3
+
+
+def load_hosts(path):
+    """-> [(checkmk host, tailscale machine name)]"""
+    hosts = []
+    for line in path.read_text().splitlines():
+        parts = line.split("#")[0].split()
+        if parts:
+            hosts.append((parts[0], parts[1] if len(parts) > 1 else parts[0]))
+    return hosts
+
+
+def tailscale_status():
+    """-> (status dict, None) or (None, why it could not be read)."""
+    fixture = os.environ.get("TAILSCALE_STATUS_JSON")   # tests
+    try:
+        if fixture:
+            return json.loads(Path(fixture).read_text()), None
+        r = subprocess.run(["tailscale", "status", "--json"], capture_output=True, text=True, timeout=20)
+        if r.returncode != 0:
+            return None, (r.stderr or r.stdout).strip().splitlines()[-1][:160] if (r.stderr or r.stdout).strip() else f"exit {r.returncode}"
+        return json.loads(r.stdout), None
+    except (OSError, subprocess.TimeoutExpired, ValueError) as e:
+        return None, f"{type(e).__name__}: {e}"[:160]
+
+
+def _when(text):
+    """Tailscale's RFC 3339 time, or None for missing / the zero time."""
+    if not text or text.startswith("0001-"):
+        return None
+    try:
+        return datetime.datetime.fromisoformat(text.replace("Z", "+00:00")[:19] + "+00:00")
+    except ValueError:
+        return None
+
+
+def _ago(then, now):
+    s = int((now - then).total_seconds())
+    for unit, size in (("d", 86400), ("h", 3600), ("min", 60)):
+        if s >= size:
+            return f"{s // size} {unit}"
+    return "under a minute"
+
+
+def key_state(node, now):
+    """-> (state, text) for the node key."""
+    if node.get("Expired"):
+        return CRIT, "node key EXPIRED: log in again (tailscale up)"
+    expiry = _when(node.get("KeyExpiry"))
+    if expiry is None:
+        return OK, "key expiry disabled"
+    days = (expiry - now).total_seconds() / 86400
+    if days <= 0:
+        return CRIT, "node key EXPIRED: log in again (tailscale up)"
+    text = f"node key expires in {int(days)} days ({expiry:%Y-%m-%d})"
+    return (CRIT if days <= CRIT_DAYS else WARN if days <= WARN_DAYS else OK), text
+
+
+def check_self(status, now):
+    backend = status.get("BackendState", "?")
+    if backend != "Running":
+        hint = {"NeedsLogin": "logged out: run tailscale up", "Stopped": "stopped: run tailscale up",
+                "NeedsMachineAuth": "waiting for approval in the admin console"}.get(backend, "not running")
+        return CRIT, f"{backend} ({hint})"
+    me = status.get("Self", {})
+    state, text = key_state(me, now)
+    ip = (me.get("TailscaleIPs") or ["?"])[0]
+    health = status.get("Health") or []
+    if health:
+        state = max(state, WARN)
+        text += "; health: " + "; ".join(h.replace("\n", " ")[:120] for h in health[:2])
+    return state, f"logged in and running, {ip}, {text}"
+
+
+def check_peer(peer, now):
+    if peer is None:
+        return CRIT, "not in the tailnet: removed, logged out, or Tailscale never came back after an update"
+    state, text = key_state(peer, now)
+    ip = (peer.get("TailscaleIPs") or ["?"])[0]
+    if state == CRIT and "EXPIRED" in text:
+        return CRIT, f"{text} ({ip})"
+    if not peer.get("Online"):
+        seen = _when(peer.get("LastSeen"))
+        return CRIT, f"OFFLINE, last seen {_ago(seen, now) + ' ago' if seen else 'unknown'} ({ip}): Tailscale stopped, logged out, or the host is down"
+    return state, f"online, {ip}, {text}"
+
+
+def report(hosts, status, error, now, me=None):
+    """-> agent output: this host's own line as a local check, every other host as piggyback."""
+    me = me or socket.gethostname().split(".")[0]
+    peers = {}
+    if status:
+        for p in (status.get("Peer") or {}).values():
+            peers[(p.get("HostName") or "").lower()] = p
+    out = []
+    for cmk_host, ts_name in hosts:
+        if cmk_host == me:
+            state, text = (CRIT, f"tailscaled does not answer: {error}") if status is None else check_self(status, now)
+            block = ["<<<local:sep(0)>>>", f"{state} {SERVICE} - {text}"]
+        else:
+            if status is None or status.get("BackendState") != "Running":
+                state, text = UNKNOWN, f"cannot tell: Tailscale on {me} (where this check runs) is not running"
+            else:
+                state, text = check_peer(peers.get(ts_name.lower()), now)
+            block = [f"<<<<{cmk_host}>>>>", "<<<local:sep(0)>>>", f"{state} {SERVICE} - {text}", "<<<<>>>>"]
+        out.extend(block)
+    return "\n".join(out) + "\n"
+
+
+def main(argv):
+    hosts = load_hosts(HOSTS_FILE)
+    status, error = tailscale_status()
+    text = report(hosts, status, error, datetime.datetime.now(datetime.timezone.utc))
+    if "--spool" in argv:
+        target = SPOOL_DIR / f"{SPOOL_SECONDS}_tailscale"
+        tmp = target.with_name(f".{target.name}.{os.getpid()}")
+        tmp.write_text(text)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, target)       # atomic: the agent never reads a half-written file
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -71,7 +71,7 @@ No per-target `IdentityFile` lines. `~/.ssh/identity.pub` is public; the private
 
 - Temporary agent per host on its own vault, logins pinned to the new key only: full mesh tars, hailmary, rocky, endurance,
   murph, kipp, trainerroad (42/42), tars to router, proxmox-prod-1s/4s/6s, proxmox-dm, Home Assistant, nvr-prod-2, mann,
-  router-prodmx-5 (15/15), hailmary to router (certbot).
+  nursfly-nvr (15/15), hailmary to router (certbot).
 - After the switch, through the real agent and config: tars 15/15; rocky, murph, endurance, kipp, trainerroad 6/6 each.
 
 Not tested: case and gargantua (offline, still on HOMELAB fallback); hailmary (on override until the SSHTars change).

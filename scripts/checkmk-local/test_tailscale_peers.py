@@ -100,14 +100,14 @@ def test_a_health_problem_on_this_host_warns():
 
 
 def test_a_different_tailscale_machine_name_can_be_mapped_and_names_ignore_case():
-    r = _lines([("hailmary", "hailmary"), ("nursfly-nvr", "ROUTER-prodmx-5-1")], _status(_peer("router-prodmx-5-1")))
+    r = _lines([("hailmary", "hailmary"), ("nursfly-nvr", "NURSFLY-nvr-1")], _status(_peer("nursfly-nvr-1")))
     assert r["nursfly-nvr"][0] == 0
 
 
 def test_the_host_list_file_is_read_with_comments_and_mappings(tmp_path):
     f = tmp_path / "hosts.conf"
-    f.write_text("# comment\nhailmary\n\nnursfly-nvr router-prodmx-5-1  # mapped\n")
-    assert tp.load_hosts(f) == [("hailmary", "hailmary"), ("nursfly-nvr", "router-prodmx-5-1")]
+    f.write_text("# comment\nhailmary\n\nnursfly-nvr nursfly-nvr-1  # mapped\n")
+    assert tp.load_hosts(f) == [("hailmary", "hailmary"), ("nursfly-nvr", "nursfly-nvr-1")]
     assert [h for h, _ in tp.load_hosts(HERE / "tailscale-hosts.conf")][:2] == ["hailmary", "router-prod-1b"]
 
 

@@ -7,6 +7,15 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.23.1] - 2026-12-01
+
+### Changed
+- Host rename `router-prodmx-5` -> `nursfly-nvr` (owner: rename everywhere): sample Tailscale machine name in
+  `scripts/checkmk-local/test_tailscale_peers.py` is now `nursfly-nvr-1`, and the 2026-11-09 test record in
+  `scripts/proton-pass/README.md` names the host as it is called today. No behaviour change. Tested: 13 tests.
+
+---
+
 ## [v1.23.0] - 2026-11-28
 
 ### Changed

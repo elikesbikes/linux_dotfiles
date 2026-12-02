@@ -1,6 +1,6 @@
 ---
-revision: 3
-updated: 2026-11-28
+revision: 4
+updated: 2026-12-01
 ---
 
 # CheckMK local checks
@@ -15,6 +15,7 @@ Small scripts that add services to CheckMK through a host's agent. Each prints l
 | `gitlab_runner` | endurance | `GitLab runner` | agent `local/` folder |
 | `honcho_queue` | endurance | `Honcho API` | agent `local/` folder |
 | `ollama_reachable` | endurance | Ollama | agent `local/` folder |
+| `blueiris_video` (+ `blueiris-monitor-cache`, `.service`) | hailmary | `Blue Iris Video` on nvr-prod-2 | agent `local/` folder (root-owned copy) |
 
 ## `tailscale_peers`: Tailscale on every always-up host (v1.1.0)
 
@@ -56,6 +57,55 @@ no argument (it only prints).
 
 **Tests:** `python -m pytest -q scripts/checkmk-local/test_tailscale_peers.py` (13 tests, pytest only).
 
+## `blueiris_video`: can a viewer get video out of Blue Iris? (v1.0.0)
+
+On 2026-12-01 Blue Iris on nvr-prod-2 was up (service running, web page answering) but showed no video from any
+camera until the service was restarted (adastra#165). The check on the NVR itself (`blueiris.ps1`) only sees the
+service and its CPU, so nothing alerted. This check does what a person does, from hailmary, and writes the service
+**Blue Iris Video** for the CheckMK host `nvr-prod-2` (piggyback):
+
+1. signs in to `http://192.168.5.43:81` as the Blue Iris user `monitor` (not an administrator, view only);
+2. reads the camera list: every enabled camera must be online, have signal and deliver at least 1 frame per second;
+3. pulls a small picture from every camera and checks it is a JPEG;
+4. pulls live video (MJPEG) from one camera, a different one each time, and wants 3 frames within 6 seconds.
+
+| State | When |
+|---|---|
+| CRIT | Blue Iris does not answer; the sign-in is refused; the camera list is empty; any camera is offline, without signal, below 1 frame/s or gives no picture; the live video gives fewer than 3 frames. The text names each camera and why |
+| UNKNOWN | the login is not in RAM on hailmary (see below); the text gives the command |
+| OK | text: how many cameras, and which one the live video came from. Metrics: `cameras`, `cameras_bad`, `stream_frames`, `probe_s` |
+
+**How often:** the agent runs the script every minute, but the real test runs at most every 170 seconds while the
+last result was OK (the saved result in `/var/lib/check_mk_agent/cache/blueiris_video.json` is printed in between) and
+on every run while it is not OK. One test takes about 2 seconds and writes one Login and one Logout line for `monitor`
+to the Blue Iris log.
+
+**The login, never on disk.** The agent runs as root and cannot open Proton Pass. The user service
+`blueiris-monitor-cache.service` (ecloaiza, once at boot; not a timer) runs `blueiris-monitor-cache`, which reads the
+Proton Pass item `blueiris - monitor user` (HOMELAB) and writes user and password to `/dev/shm/blueiris-monitor/cred`
+(RAM, mode 600, gone at reboot). After a password change: `systemctl --user restart blueiris-monitor-cache`.
+
+**Install or update (on hailmary).** The service, as ecloaiza:
+
+```bash
+systemctl --user enable --now ~/devops/github/linux_dotfiles/scripts/checkmk-local/blueiris-monitor-cache.service
+```
+
+The check, as root (so the owner runs it; a root-owned copy, not a link, same reason as `tailscale_peers`):
+
+```bash
+sudo install -o root -g root -m 755 ~/devops/github/linux_dotfiles/scripts/checkmk-local/blueiris_video /usr/lib/check_mk_agent/local/blueiris_video
+```
+
+Then in CheckMK: service discovery on `nvr-prod-2`, accept **Blue Iris Video**, activate. Try it by hand without
+root: `BLUEIRIS_RESULT=/dev/shm/bi-test.json ./blueiris_video` (it only prints).
+
+**Tests:** `python -m pytest -q scripts/checkmk-local/test_blueiris_video.py` (15 tests, pytest only; the sign-in,
+picture and video steps run against a small fake server). Tested by hand on 2026-12-01 against the real Blue Iris
+(6.1.1.1): 10 cameras OK in 1.7 s; wrong password and wrong port give CRIT. **Not tested:** a real "no video" fault
+(the 2026-12-01 error was not captured, so it is not proven that this check would have caught it), and whether a
+camera that reconnects for a few seconds makes the service flap.
+
 ## Revision history
 
 | Rev | Date | Change |
@@ -63,3 +113,4 @@ no argument (it only prints).
 | 1 | 2026-11-28 | New: `tailscale_peers` v1.0.0 (owner: "add a check in checkmk when tailscale is not working, logged in, etc., for the hosts that are always up"), after the router lost Tailscale for two weeks unnoticed (adastra#150). |
 | 2 | 2026-11-28 21:30 | `tailscale_peers` v1.0.1: the schedule moved from a crontab line to n8n → MCC runner (mcc#252, mcc#253; owner rule: no cron jobs, n8n orchestrates). Docs only, the check itself is unchanged. |
 | 3 | 2026-11-28 21:39 | `tailscale_peers` v1.1.0: run by the CheckMK agent from its `local/` folder instead of n8n → MCC runner (owner: "I dont want n8n to be a monitoring solution"). The output now ends with a local-section header. |
+| 4 | 2026-12-01 20:16 | New: `blueiris_video` v1.0.0 with `blueiris-monitor-cache` and its user service (owner: "we need a better way to monitor blue iris", adastra#165): signs in as a viewer, checks every camera and pulls a picture and live video. |

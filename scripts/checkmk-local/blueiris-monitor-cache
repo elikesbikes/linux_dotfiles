@@ -1,0 +1,24 @@
+#!/bin/bash
+# Put the Blue Iris monitoring login in RAM for the CheckMK local check blueiris_video (v1.0.0, 2026-12-01).
+# Reads Proton Pass item "blueiris - monitor user" (vault HOMELAB) and writes user + password to /dev/shm (RAM only,
+# gone at reboot, never on disk). Run by the user service blueiris-monitor-cache.service at boot; run it by hand
+# after the password changes:  systemctl --user restart blueiris-monitor-cache
+set -u
+export PROTON_PASS_KEY_PROVIDER=fs
+DIR=/dev/shm/blueiris-monitor
+ITEM="blueiris - monitor user"
+PASS_CLI=/home/ecloaiza/.local/bin/pass-cli
+for try in 1 2 3; do
+    U=$("$PASS_CLI" item view --vault-name HOMELAB --item-title "$ITEM" --field username 2>/dev/null)
+    P=$("$PASS_CLI" item view --vault-name HOMELAB --item-title "$ITEM" --field password 2>/dev/null)
+    [ -n "$U" ] && [ -n "$P" ] && break
+    sleep 60   # Proton Pass not ready yet (boot, rate limit): try again
+done
+if [ -z "${U:-}" ] || [ -z "${P:-}" ]; then
+    echo "blueiris-monitor-cache: could not read '$ITEM' from Proton Pass" >&2
+    exit 1
+fi
+umask 077
+mkdir -p "$DIR" && chmod 700 "$DIR"
+printf '%s\n%s' "$U" "$P" > "$DIR/cred.tmp" && mv "$DIR/cred.tmp" "$DIR/cred"
+echo "blueiris-monitor-cache: login for '$U' is in RAM"

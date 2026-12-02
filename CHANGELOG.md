@@ -7,6 +7,15 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.24.0] - 2026-12-01
+
+### Added
+- `scripts/checkmk-local/blueiris_video` v1.0.0: CheckMK local check (hailmary, service **Blue Iris Video** on
+  nvr-prod-2) that signs in to Blue Iris as a viewer, checks every camera (online, signal, frame rate), pulls a picture
+  from each and live video from one. Reason: Blue Iris was up but showed no video until restarted (adastra#165).
+  With `blueiris-monitor-cache` + `blueiris-monitor-cache.service`, which put the monitoring login from Proton Pass in
+  RAM for the root-run agent, and 15 tests. See `scripts/checkmk-local/README.md`.
+
 ## [v1.23.2] - 2026-12-01
 
 ### Changed

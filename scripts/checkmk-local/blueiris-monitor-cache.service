@@ -1,0 +1,14 @@
+# User service (ecloaiza, hailmary): Blue Iris monitoring login -> RAM, once at boot. Install: README.md.
+[Unit]
+Description=Blue Iris monitoring login from Proton Pass into RAM (for the CheckMK check blueiris_video)
+After=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/home/ecloaiza/devops/github/linux_dotfiles/scripts/checkmk-local/blueiris-monitor-cache
+Restart=on-failure
+RestartSec=300
+
+[Install]
+WantedBy=default.target

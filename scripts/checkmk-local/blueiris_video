@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""CheckMK local check: can a viewer really get video out of Blue Iris?  (v1.0.0, 2026-12-01)
+
+Why: on 2026-12-01 Blue Iris on nvr-prod-2 was "up" (service running, web page answering) but showed no video from any
+camera until the service was restarted (adastra#165). The service check on the NVR itself (blueiris.ps1) cannot see
+that. This check does what a person does: sign in, read the camera list, pull a picture from every camera and a few
+frames of live video from one of them.
+
+Runs on hailmary from the agent's local folder (install: README.md) and writes the service "Blue Iris Video" for the
+CheckMK host nvr-prod-2 as piggyback data. The real probe runs at most every PROBE_EVERY seconds (and on every run
+while the last result was not OK); between probes the saved result is printed again, so the agent stays fast.
+
+Login: Blue Iris user "monitor" (not an administrator), Proton Pass item "blueiris - monitor user". The agent runs as
+root and cannot open Proton Pass, so the user service blueiris-monitor-cache puts the login in RAM (CRED, /dev/shm,
+never on disk). No login in RAM -> UNKNOWN with the command that fixes it.
+"""
+import hashlib
+import json
+import os
+import sys
+import time
+import urllib.request
+
+BASE = os.environ.get("BLUEIRIS_URL", "http://192.168.5.43:81")
+CMK_HOST = "nvr-prod-2"
+SERVICE = '"Blue Iris Video"'
+CRED = os.environ.get("BLUEIRIS_CRED", "/dev/shm/blueiris-monitor/cred")
+RESULT = os.environ.get("BLUEIRIS_RESULT", "/var/lib/check_mk_agent/cache/blueiris_video.json")
+PROBE_EVERY = 170      # seconds between real probes while everything is OK
+TIMEOUT = 8            # seconds, each HTTP request
+STREAM_SECONDS = 6     # how long to wait for live video frames
+STREAM_FRAMES = 3      # frames that count as "video is flowing"
+MIN_FPS = 1.0          # a camera below this is delivering no video to Blue Iris
+JPEG = b"\xff\xd8\xff"
+
+
+def _json(cmd):
+    req = urllib.request.Request(BASE + "/json", data=json.dumps(cmd).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        return json.loads(r.read())
+
+
+def cameras_of(camlist):
+    """Real cameras of a camlist answer: groups ('group' key) and the all-cameras views are left out."""
+    return [c for c in camlist
+            if "group" not in c and not str(c.get("optionValue", "")).startswith("@") and c.get("isEnabled")]
+
+
+def judge(logged_in, cams, images, stream_cam, stream_frames, error=None):
+    """-> (state, text, metrics). images: {camera: None when the picture was fine, else why not}."""
+    if error:
+        return 2, f"Blue Iris does not answer at {BASE}: {error}", {}
+    if not logged_in:
+        return 2, "sign-in as 'monitor' was refused (password changed, user disabled or removed?)", {}
+    if not cams:
+        return 2, "signed in, but the camera list is empty", {"cameras": 0}
+    bad = []
+    for c in cams:
+        name = c.get("optionValue", "?")
+        if c.get("isNoSignal"):
+            bad.append(f"{name}: no signal")
+        elif not c.get("isOnline"):
+            bad.append(f"{name}: offline")
+        elif float(c.get("FPS") or 0) < MIN_FPS:
+            bad.append(f"{name}: {float(c.get('FPS') or 0):.1f} frames/s")
+        elif images.get(name):
+            bad.append(f"{name}: no picture ({images[name]})")
+    no_stream = stream_frames < STREAM_FRAMES
+    metrics = {"cameras": len(cams), "cameras_bad": len(bad), "stream_frames": stream_frames}
+    if bad or no_stream:
+        parts = []
+        if no_stream:
+            parts.append(f"live video from {stream_cam}: {stream_frames} frames in {STREAM_SECONDS} s")
+        if bad:
+            parts.append(f"{len(bad)} of {len(cams)} cameras: " + "; ".join(bad))
+        return 2, "NO VIDEO - " + " | ".join(parts), metrics
+    return 0, (f"{len(cams)} cameras online with signal, a picture from each, "
+               f"live video from {stream_cam} flowing"), metrics
+
+
+def probe(user, password, now):
+    """Sign in and try everything -> (state, text, metrics)."""
+    session = None
+    try:
+        session = _json({"cmd": "login"})["session"]
+        answer = hashlib.md5(f"{user}:{session}:{password}".encode()).hexdigest()
+        if _json({"cmd": "login", "session": session, "response": answer}).get("result") != "success":
+            return judge(False, [], {}, "", 0)
+        cams = cameras_of(_json({"cmd": "camlist", "session": session}).get("data") or [])
+        images = {}
+        for c in cams:
+            name = c["optionValue"]
+            try:
+                with urllib.request.urlopen(f"{BASE}/image/{name}?session={session}&q=25&h=240", timeout=TIMEOUT) as r:
+                    body = r.read()
+                images[name] = None if body[:3] == JPEG and len(body) > 1000 else f"{len(body)} bytes, not a picture"
+            except Exception as e:  # one camera failing must not hide the others
+                images[name] = type(e).__name__
+        stream_cam, frames = "", 0
+        if cams:
+            stream_cam = cams[int(now // PROBE_EVERY) % len(cams)]["optionValue"]   # a different camera each probe
+            try:
+                start = time.time()
+                with urllib.request.urlopen(f"{BASE}/mjpg/{stream_cam}/video.mjpg?session={session}", timeout=TIMEOUT) as r:
+                    while frames < STREAM_FRAMES and time.time() - start < STREAM_SECONDS:
+                        chunk = r.read(32768)
+                        if not chunk:
+                            break
+                        frames += chunk.count(JPEG)
+            except Exception:
+                pass
+        return judge(True, cams, images, stream_cam, frames)
+    except Exception as e:
+        return judge(False, [], {}, "", 0, error=f"{type(e).__name__}: {str(e)[:80]}")
+    finally:
+        if session:
+            try:
+                _json({"cmd": "logout", "session": session})
+            except Exception:
+                pass
+
+
+def read_cred(path):
+    try:
+        lines = open(path).read().split("\n")
+        return (lines[0].strip(), lines[1]) if len(lines) >= 2 and lines[0].strip() and lines[1] else None
+    except OSError:
+        return None
+
+
+def render(state, text, metrics, age=None):
+    perf = "|".join(f"{k}={v}" for k, v in metrics.items()) or "-"
+    if age is not None and age >= 60:
+        text += f" (checked {int(age // 60)} min ago)"
+    # Piggyback block for the NVR, then hand the section back to this host (same convention as tailscale_peers).
+    return "\n".join([f"<<<<{CMK_HOST}>>>>", "<<<local:sep(0)>>>", f"{state} {SERVICE} {perf} {text}", "<<<<>>>>",
+                      "<<<local:sep(0)>>>"])
+
+
+def main():
+    now = time.time()
+    try:
+        saved = json.load(open(RESULT))
+        age = now - saved["at"]
+        if saved["state"] == 0 and 0 <= age < PROBE_EVERY:
+            print(render(saved["state"], saved["text"], saved["metrics"], age))
+            return 0
+    except (OSError, ValueError, KeyError):
+        pass
+    cred = read_cred(CRED)
+    if not cred:
+        print(render(3, "no Blue Iris login in RAM; on hailmary run: systemctl --user start blueiris-monitor-cache "
+                        "(as ecloaiza), see scripts/checkmk-local/README.md", {}))
+        return 0
+    state, text, metrics = probe(cred[0], cred[1], now)
+    metrics = dict(metrics, probe_s=round(time.time() - now, 1))
+    try:
+        tmp = RESULT + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump({"at": now, "state": state, "text": text, "metrics": metrics}, f)
+        os.replace(tmp, RESULT)
+    except OSError:
+        pass   # cannot save: the next run simply probes again
+    print(render(state, text, metrics))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,5 +1,5 @@
 ---
-revision: 4
+revision: 5
 updated: 2026-12-01
 ---
 
@@ -80,9 +80,10 @@ last result was OK (the saved result in `/var/lib/check_mk_agent/cache/blueiris_
 on every run while it is not OK. One test takes about 2 seconds and writes one Login and one Logout line for `monitor`
 to the Blue Iris log.
 
-**The login, never on disk.** The agent runs as root and cannot open Proton Pass. The user service
+**The login, never in plain text on disk.** The agent runs as root and cannot open Proton Pass. The user service
 `blueiris-monitor-cache.service` (ecloaiza, once at boot; not a timer) runs `blueiris-monitor-cache`, which reads the
-Proton Pass item `blueiris - monitor user` (HOMELAB) and writes user and password to `/dev/shm/blueiris-monitor/cred`
+Proton Pass item `blueiris - monitor user` (HOMELAB) with the standard loader (`pass-secrets.sh`: the host's own PAT
+from the TPM, its TPM-sealed cache, a syslog line per load) and writes user and password to `/dev/shm/blueiris-monitor/cred`
 (RAM, mode 600, gone at reboot). After a password change: `systemctl --user restart blueiris-monitor-cache`.
 
 **Install or update (on hailmary).** The service, as ecloaiza:
@@ -114,3 +115,4 @@ camera that reconnects for a few seconds makes the service flap.
 | 2 | 2026-11-28 21:30 | `tailscale_peers` v1.0.1: the schedule moved from a crontab line to n8n → MCC runner (mcc#252, mcc#253; owner rule: no cron jobs, n8n orchestrates). Docs only, the check itself is unchanged. |
 | 3 | 2026-11-28 21:39 | `tailscale_peers` v1.1.0: run by the CheckMK agent from its `local/` folder instead of n8n → MCC runner (owner: "I dont want n8n to be a monitoring solution"). The output now ends with a local-section header. |
 | 4 | 2026-12-01 20:16 | New: `blueiris_video` v1.0.0 with `blueiris-monitor-cache` and its user service (owner: "we need a better way to monitor blue iris", adastra#165): signs in as a viewer, checks every camera and pulls a picture and live video. |
+| 5 | 2026-12-01 20:20 | `blueiris-monitor-cache` v1.0.1: reads Proton Pass through `pass-secrets.sh` (`pp_load`) instead of a bare `pass-cli` call, which failed on hailmary ("requires an authenticated client": no open session there). |

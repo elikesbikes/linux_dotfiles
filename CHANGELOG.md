@@ -7,6 +7,12 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.24.1] - 2026-12-01
+
+### Fixed
+- `scripts/checkmk-local/blueiris-monitor-cache` v1.0.1: reads the login through `pass-secrets.sh` (`pp_load`). The
+  bare `pass-cli item view` of v1.0.0 failed on hailmary, where no Proton Pass session is open.
+
 ## [v1.24.0] - 2026-12-01
 
 ### Added

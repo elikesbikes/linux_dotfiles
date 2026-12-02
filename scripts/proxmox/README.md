@@ -43,16 +43,14 @@ Notifications include:
 
 ---
 
-## 🕒 Scheduling (Cron)
+## 🕒 Scheduling (n8n, not cron)
 
-Example: run the Proxmox backup check every Sunday at 4 PM.
+Since 2026-12-01 nothing here runs from a crontab (owner rule: no crontab lines; n8n schedules jobs).
+On hailmary the n8n workflow **MCC — Proxmox Backup Report** (Sundays 4 PM) calls the MCC runner
+(`POST /run/proxmox-backup-report`), which runs `proxmox-backup-ntfy-remote.sh` unchanged through
+`mcc/domains/infra/tools/host_job.py`. A failed run posts to `#infra`.
 
-```
-0 16 * * 0 /home/ecloaiza/scripts/proxmox/proxmox-backup-ntfy.sh
-```
-
-Scripts are written to be safe to run from cron and do not depend on the
-current working directory.
+The scripts do not depend on the current working directory, so they also run by hand.
 
 ---
 

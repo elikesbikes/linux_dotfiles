@@ -7,6 +7,14 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.23.2] - 2026-12-01
+
+### Changed
+- Docs only: the certbot, Proxmox backup report and TrueNAS replication scripts are no longer scheduled by
+  hailmary's crontab. n8n workflows call the MCC runner, which runs the same scripts (mcc !38). Updated
+  `scripts/proxmox/README.md`, `scripts/truenas/replication-monitor/README.md` and the header comment of
+  `scripts/certbot/certbot-renew.sh`. No behaviour change in any script.
+
 ## [v1.23.1] - 2026-12-01
 
 ### Changed

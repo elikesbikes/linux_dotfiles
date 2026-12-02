@@ -68,7 +68,8 @@ This structure groups scripts by **system responsibility** (TrueNAS), not by whe
 ## Environment File (REQUIRED)
 
 The script resolves its environment file **internally**.
-**Nothing is hardcoded in cron.**
+**Nothing is hardcoded in the scheduler.** Since 2026-12-01 the daily 5 PM run on hailmary is the n8n
+workflow **MCC — TrueNAS Replication Report** (`POST /run/truenas-repl-report` on the MCC runner), not a crontab line.
 
 ### Location
 

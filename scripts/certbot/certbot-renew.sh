@@ -2,7 +2,8 @@
 # Renew the router certificate with the Cloudflare credentials from Proton Pass (HOMELAB vault),
 # never from a file on disk.
 #
-#   certbot-renew.sh                # what cron runs (03:30 daily)
+#   certbot-renew.sh                # what the scheduler runs (03:30 daily; since 2026-12-01 the n8n job
+#                                   # "MCC — Certbot Renew" via the MCC runner, no longer a crontab line)
 #   certbot-renew.sh --dry-run      # staging test; certbot skips deploy hooks on a dry run
 #
 # The renewal conf points dns_cloudflare_credentials at $CF_INI below: a file on tmpfs (RAM) that this

@@ -1,22 +1,30 @@
 #!/usr/bin/env python3
-"""CheckMK local check: the home internet line's public (ISP) IP.  (v1.0.0, 2026-12-03)
+"""CheckMK local check: the home internet line's public (ISP) IP.  (v1.1.0, 2026-12-03)
 
 Why: the owner wants to know the ISP IP and when it changes, because DNS (NextDNS linked IP, Cloudflare records) may
 then need updating (2026-12-03, "lets start small": this is step 1; NextDNS and Cloudflare comparisons come later and
 go on the same CheckMK host).
 
 Runs on hailmary from the agent's local folder (install: README.md) and writes the service "Public IP" for the
-CheckMK host isp-home (no IP, piggyback only). It asks two outside services which address the request came from
-(Cloudflare's 1.1.1.1 trace and icanhazip); nothing about the homelab is sent.
+CheckMK host isp-home (no IP, piggyback only). Sources:
+  outside  two services say which address the request came from (Cloudflare's 1.1.1.1 trace, icanhazip); nothing
+           about the homelab is sent. This is the IP the internet sees, so it decides the state.
+  router   the WAN address the router itself holds, read from CheckMK (livestatus, the router's "UniFi Device"
+           service, via docker exec into the CheckMK container; no extra login). Since v1.1.0 (owner 2026-12-03).
+           A private WAN address (double NAT, like mom's UDM behind her ISP router) is not compared: there only
+           the outside lookup can see the ISP IP. Set ISP_IP_ROUTER_HOST="" to skip the router source.
 
   OK    both agree; text: the IP and since when it has been the same
-  WARN  the IP changed in the last CHANGED_HOURS (text: old -> new, when); or the two services disagree
+  WARN  the IP changed in the last CHANGED_HOURS (text: old -> new, when); or the two services disagree; or the
+        router's public WAN address is not the IP the outside sees
   CRIT  neither service answers (internet down from hailmary, or both services down)
 The last IP is kept in STATE on hailmary only, never in this repository (linux_dotfiles is public on GitHub).
 """
 import ipaddress
 import json
 import os
+import re
+import subprocess
 import sys
 import time
 import urllib.request
@@ -27,6 +35,11 @@ STATE = os.environ.get("ISP_IP_STATE", "/var/lib/check_mk_agent/cache/isp_ip.jso
 CHANGED_HOURS = 24
 TIMEOUT = 5
 SOURCES = (("cloudflare", "https://1.1.1.1/cdn-cgi/trace"), ("icanhazip", "https://ipv4.icanhazip.com"))
+ROUTER_HOST = os.environ.get("ISP_IP_ROUTER_HOST", "router-prod-1b")
+CMK_CONTAINER, CMK_SITE_USER = "checkmk-prod-1", "elikesbikes"
+# A router WAN address in one of these is behind another NAT (an ISP router or carrier NAT), not the ISP IP itself.
+BEHIND_NAT = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10",
+                                                "169.254.0.0/16")]
 
 
 def parse(name, body):
@@ -58,12 +71,49 @@ def lookup():
     return found
 
 
+def router_wan(host=None):
+    """-> the router's WAN IPv4 as CheckMK's UniFi data shows it ("IP: x" in service "UniFi Device"), or None."""
+    host = ROUTER_HOST if host is None else host
+    if not host:
+        return None
+    query = f"GET services\nColumns: plugin_output\nFilter: host_name = {host}\nFilter: description = UniFi Device\n"
+    try:
+        r = subprocess.run(["docker", "exec", "-i", "-u", CMK_SITE_USER, CMK_CONTAINER, "bash", "-lc", "lq"],
+                           input=query, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    m = re.search(r"\bIP: (\d{1,3}(?:\.\d{1,3}){3})\b", r.stdout)
+    return m.group(1) if m else None
+
+
+def router_note(router, ip):
+    """-> (state, text) for the router source compared with the IP the outside sees."""
+    if not ROUTER_HOST:
+        return 0, ""
+    if not router:
+        return 0, f"; router {ROUTER_HOST}: WAN address not available from CheckMK"
+    if any(ipaddress.ip_address(router) in net for net in BEHIND_NAT):
+        return 0, f"; router {ROUTER_HOST} WAN is private ({router}, double NAT): outside lookup only"
+    if router != ip:
+        return 1, f"; router {ROUTER_HOST} WAN says {router}, but the internet sees {ip} (traffic leaving another way?)"
+    return 0, f"; router {ROUTER_HOST} WAN agrees"
+
+
 def _when(t):
     return time.strftime("%Y-%m-%d %H:%M", time.localtime(t))
 
 
-def judge(found, saved, now):
-    """-> (state, text, metrics, new saved state)."""
+def judge(found, saved, now, router=None):
+    """-> (state, text, metrics, new saved state). router: the router's WAN address (or None)."""
+    state, text, metrics, new = _judge(found, saved, now)
+    ip = (new or {}).get("ip")
+    if state != 2 and ip and "disagree" not in text:
+        s2, extra = router_note(router, ip)
+        state, text = max(state, s2), text + extra
+    return state, text, metrics, new
+
+
+def _judge(found, saved, now):
     ips = {ip for ip in found.values() if ip}
     if not ips:
         return 2, "no answer from " + " or ".join(found) + " (internet down from hailmary?)", {}, saved
@@ -114,7 +164,7 @@ def render(state, text, metrics):
 def main():
     now = time.time()
     saved = load(STATE)
-    state, text, metrics, new = judge(lookup(), saved, now)
+    state, text, metrics, new = judge(lookup(), saved, now, router_wan())
     if new != saved:
         save(STATE, new)
     print(render(state, text, metrics))

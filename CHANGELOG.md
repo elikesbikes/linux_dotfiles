@@ -7,6 +7,13 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.28.0] - 2026-12-03
+
+### Added
+- `scripts/checkmk-local/isp_ip` v1.1.0: the router's own WAN address (CheckMK's `UniFi Device` service on
+  router-prod-1b, via livestatus) is a third source; WARN when it is public but differs from what the internet sees.
+  A private WAN address (double NAT, like mom's site) is not compared. 14 tests.
+
 ## [v1.27.0] - 2026-12-03
 
 ### Added

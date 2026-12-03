@@ -60,8 +60,44 @@ def test_no_answer_is_crit_and_keeps_the_saved_ip():
 def test_main_writes_piggyback_and_state(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(ii, "STATE", str(tmp_path / "s.json"))
     monkeypatch.setattr(ii, "lookup", lambda: {"cloudflare": A, "icanhazip": A})
+    monkeypatch.setattr(ii, "router_wan", lambda: A)
     ii.main()
     out = capsys.readouterr().out.splitlines()
     assert out[:2] == ["<<<<isp-home>>>>", "<<<local:sep(0)>>>"] and out[2].startswith(f'0 "Public IP" - {A}')
     assert out[-2:] == ["<<<<>>>>", "<<<local:sep(0)>>>"]
     assert json.loads((tmp_path / "s.json").read_text())["ip"] == A
+
+
+def test_router_agreeing_is_ok_and_said():
+    state, text, _, _ = ii.judge({"cloudflare": A, "icanhazip": A}, {"ip": A, "since": NOW}, NOW, router=A)
+    assert state == 0 and text.endswith("router router-prod-1b WAN agrees")
+
+
+def test_router_with_another_public_ip_warns():
+    state, text, _, _ = ii.judge({"cloudflare": A, "icanhazip": A}, {"ip": A, "since": NOW}, NOW, router=B)
+    assert state == 1 and f"WAN says {B}, but the internet sees {A}" in text
+
+
+def test_private_router_wan_is_double_nat_and_not_compared():
+    for wan in ("192.168.20.101", "100.72.1.1"):
+        state, text, _, _ = ii.judge({"cloudflare": A, "icanhazip": A}, {"ip": A, "since": NOW}, NOW, router=wan)
+        assert state == 0 and "double NAT" in text
+
+
+def test_router_unavailable_is_only_a_note():
+    state, text, _, _ = ii.judge({"cloudflare": A, "icanhazip": A}, {"ip": A, "since": NOW}, NOW, router=None)
+    assert state == 0 and "not available from CheckMK" in text
+
+
+def test_router_source_can_be_switched_off(monkeypatch):
+    monkeypatch.setattr(ii, "ROUTER_HOST", "")
+    assert ii.router_wan() is None
+    state, text, _, _ = ii.judge({"cloudflare": A, "icanhazip": A}, {"ip": A, "since": NOW}, NOW, router=B)
+    assert state == 0 and "router" not in text
+
+
+def test_router_wan_parses_the_unifi_device_line(monkeypatch):
+    class R:
+        stdout = "State: connected, Type: udm, Version: 6.0.21.1, IP: 203.0.113.7, Satisfaction: 0%\n"
+    monkeypatch.setattr(ii.subprocess, "run", lambda *a, **k: R())
+    assert ii.router_wan("router-prod-1b") == A

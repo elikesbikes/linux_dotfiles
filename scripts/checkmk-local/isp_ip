@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CheckMK local check: the home internet line's public (ISP) IP.  (v1.3.0, 2026-12-03)
+"""CheckMK local check: the home internet line's public (ISP) IP.  (v1.4.0, 2026-12-03)
 
 Why: the owner wants to know the ISP IP and when it changes, because DNS (NextDNS linked IP, Cloudflare records) may
 then need updating (2026-12-03, "lets start small": this is step 1; NextDNS and Cloudflare comparisons come later and
@@ -20,8 +20,8 @@ CheckMK host isp-home (no IP, piggyback only). Sources:
   CRIT  neither service answers (internet down from hailmary, or both services down)
 The last IP is kept in STATE on hailmary only, never in this repository (linux_dotfiles is public on GitHub).
 
-Second service "NextDNS linked IP" (v1.2.0, step 2): the linked IP of one NextDNS profile (NextDNS API, read only)
-compared with the IP above. CRIT when they differ or the profile has none (NextDNS then no longer knows queries from
+Services "NextDNS linked IP <profile>" (v1.2.0, step 2; one per profile since v1.4.0): the linked IP of each listed
+NextDNS profile (NextDNS API, read only) compared with the IP above. Several profiles: comma-separated in "profile". CRIT when they differ or the profile has none (NextDNS then no longer knows queries from
 home are yours); UNKNOWN when the key or profile name is not in RAM or the API cannot be read. The API is asked at
 most every ND_EVERY seconds. Key and profile name: Proton Pass item "nextdns - api key" (fields "API key" and
 "profile"), put in RAM by the user service nextdns-monitor-cache (the profile name stays out of this public repo).
@@ -271,8 +271,17 @@ def main():
     ip_saved = {k: v for k, v in saved.items() if k not in ("nextdns", "cloudflare")} or None
     state, text, metrics, new = judge(lookup(), ip_saved, now, router_wan())
     home_ip = (new or {}).get("ip") if state != 2 else None
-    nd_state, nd_text, nd_cached = judge_nextdns(home_ip, read_nd(ND_FILE), nd_cached, now)
-    lines = [f"{nd_state} {ND_SERVICE} - {nd_text}"]
+    key, profiles = read_nd(ND_FILE)
+    nd_all = nd_cached if isinstance(nd_cached, dict) and "at" not in nd_cached else {}
+    lines = []
+    names = [n.strip() for n in (profiles or "").split(",") if n.strip()] or [None]
+    for name in names:
+        nd_state, nd_text, c = judge_nextdns(home_ip, (key, name), nd_all.get(name or ""), now)
+        if c:
+            nd_all[name or ""] = c
+        service = f'"NextDNS linked IP {name}"' if name else ND_SERVICE
+        lines.append(f"{nd_state} {service} - {nd_text}")
+    nd_cached = {k: v for k, v in nd_all.items() if k in [n or "" for n in names]}
     mismatch = dict(saved.get("cloudflare") or {})
     for name in CF_RECORDS:
         cf_state, cf_text, since = judge_record(name, home_ip, dns_a(name), mismatch.get(name), now)

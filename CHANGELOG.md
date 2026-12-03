@@ -7,6 +7,12 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.31.0] - 2026-12-03
+
+### Added
+- `scripts/checkmk-local/isp_ip` v1.4.0: several NextDNS profiles (comma-separated in the Proton Pass `profile`
+  field), one service `NextDNS linked IP <profile>` each. 26 tests.
+
 ## [v1.30.0] - 2026-12-03
 
 ### Added

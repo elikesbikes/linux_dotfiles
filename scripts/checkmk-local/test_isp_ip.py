@@ -191,3 +191,21 @@ def test_main_keeps_the_mismatch_time_between_runs(tmp_path, monkeypatch, capsys
     assert json.loads((tmp_path / "s.json").read_text())["cloudflare"]["router.elikesbikes.com"] == first
     assert json.loads((tmp_path / "s.json").read_text())["ip"] == A
     capsys.readouterr()
+
+
+def test_each_nextdns_profile_gets_its_own_service(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(ii, "STATE", str(tmp_path / "s.json"))
+    monkeypatch.setattr(ii, "lookup", lambda: {"cloudflare": A, "icanhazip": A})
+    monkeypatch.setattr(ii, "router_wan", lambda: A)
+    monkeypatch.setattr(ii, "dns_a", lambda name: ([A], None))
+    key = tmp_path / "key"
+    key.write_text("k\nHome, Home-KIDS")
+    monkeypatch.setattr(ii, "ND_FILE", str(key))
+    monkeypatch.setattr(ii, "nextdns_linked", lambda k, p: ((A if p == "Home" else B), None))
+    monkeypatch.setattr(ii.judge_nextdns, "__defaults__", (ii.nextdns_linked,))
+    ii.main()
+    out = capsys.readouterr().out
+    assert f'0 "NextDNS linked IP Home" - profile Home is linked to {A}, the home IP' in out
+    assert f'2 "NextDNS linked IP Home-KIDS" - profile Home-KIDS is linked to {B}' in out
+    saved = json.loads((tmp_path / "s.json").read_text())["nextdns"]
+    assert set(saved) == {"Home", "Home-KIDS"}

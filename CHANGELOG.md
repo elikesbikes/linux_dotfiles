@@ -7,6 +7,13 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.26.0] - 2026-12-03
+
+### Added
+- `scripts/checkmk-local/tailscale_peers` v1.2.0: the **Tailscale** service goes WARN when a host's Tailscale IP is no
+  longer the one recorded in `tailscale-hosts.conf` (new `ip=` field, filled for all 9 hosts), naming old and new IP so
+  DNS records and CheckMK addresses can be updated. 4 new tests (17).
+
 ## [v1.25.2] - 2026-12-03
 
 ### Changed

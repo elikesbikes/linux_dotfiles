@@ -14,7 +14,7 @@ tp = importlib.util.module_from_spec(importlib.util.spec_from_loader("tailscale_
 _loader.exec_module(tp)
 
 NOW = datetime.datetime(2026, 11, 28, 18, 0, tzinfo=datetime.timezone.utc)
-HOSTS = [("hailmary", "hailmary"), ("router-prod-1b", "router-prod-1b"), ("homenas", "homenas")]
+HOSTS = [("hailmary", "hailmary", "100.64.0.1"), ("router-prod-1b", "router-prod-1b", "100.64.0.9"), ("homenas", "homenas", "100.64.0.9")]
 
 
 def _peer(name, online=True, expiry=None, expired=False, last_seen="0001-01-01T00:00:00Z"):
@@ -106,9 +106,12 @@ def test_a_different_tailscale_machine_name_can_be_mapped_and_names_ignore_case(
 
 def test_the_host_list_file_is_read_with_comments_and_mappings(tmp_path):
     f = tmp_path / "hosts.conf"
-    f.write_text("# comment\nhailmary\n\nnursfly-nvr nursfly-nvr-1  # mapped\n")
-    assert tp.load_hosts(f) == [("hailmary", "hailmary"), ("nursfly-nvr", "nursfly-nvr-1")]
-    assert [h for h, _ in tp.load_hosts(HERE / "tailscale-hosts.conf")][:2] == ["hailmary", "router-prod-1b"]
+    f.write_text("# comment\nhailmary ip=100.1.1.1\n\nnursfly-nvr nursfly-nvr-1 ip=100.2.2.2  # mapped\nkipp\n")
+    assert tp.load_hosts(f) == [("hailmary", "hailmary", "100.1.1.1"), ("nursfly-nvr", "nursfly-nvr-1", "100.2.2.2"),
+                                ("kipp", "kipp", None)]
+    real = tp.load_hosts(HERE / "tailscale-hosts.conf")
+    assert [h for h, _, _ in real][:2] == ["hailmary", "router-prod-1b"]
+    assert all(ip and ip.startswith("100.") for _, _, ip in real)   # every listed host has its IP recorded
 
 
 def test_the_output_hands_the_local_section_back_to_this_host_after_the_last_piggyback_block():
@@ -127,3 +130,27 @@ def test_spool_mode_writes_one_complete_file_and_leaves_no_temp_file(tmp_path):
                    env={**os.environ, "TAILSCALE_STATUS_JSON": str(fixture), "MK_SPOOLDIR": str(spool)})
     assert [p.name for p in spool.iterdir()] == ["300_tailscale"]
     assert "<<<<router-prod-1b>>>>" in (spool / "300_tailscale").read_text()
+
+
+def test_a_changed_tailscale_ip_warns_and_names_old_and_new():
+    hosts = [("hailmary", "hailmary", "100.64.0.1"), ("router-prod-1b", "router-prod-1b", "100.99.0.5")]
+    r = _lines(hosts, _status(_peer("router-prod-1b")))
+    assert r["router-prod-1b"][0] == 1
+    assert "Tailscale IP CHANGED: recorded 100.99.0.5, now 100.64.0.9" in r["router-prod-1b"][1]
+    assert "update DNS records" in r["router-prod-1b"][1]
+
+
+def test_an_offline_host_with_a_changed_ip_stays_critical_and_says_both():
+    hosts = [("hailmary", "hailmary", "100.64.0.1"), ("homenas", "homenas", "100.99.0.5")]
+    r = _lines(hosts, _status(_peer("homenas", online=False, last_seen="2026-11-28T17:00:00Z")))
+    assert r["homenas"][0] == 2 and "OFFLINE" in r["homenas"][1] and "IP CHANGED" in r["homenas"][1]
+
+
+def test_this_hosts_own_ip_change_warns():
+    r = _lines([("hailmary", "hailmary", "100.99.0.1")], _status())
+    assert r["hailmary"][0] == 1 and "recorded 100.99.0.1, now 100.64.0.1" in r["hailmary"][1]
+
+
+def test_an_unrecorded_ip_is_ok_and_says_so():
+    r = _lines([("hailmary", "hailmary", "100.64.0.1"), ("homenas", "homenas")], _status(_peer("homenas")))
+    assert r["homenas"][0] == 0 and r["homenas"][1].endswith("IP not recorded in tailscale-hosts.conf")

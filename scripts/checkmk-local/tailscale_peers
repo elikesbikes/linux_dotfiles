@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CheckMK check "Tailscale" for every always-up host, from ONE place (v1.1.0, linux_dotfiles v1.23.0).
+"""CheckMK check "Tailscale" for every always-up host, from ONE place (v1.2.0, linux_dotfiles v1.26.0).
 
 Runs on the CheckMK host (hailmary) from the CheckMK agent itself: a root-owned copy of this file and of
 tailscale-hosts.conf in /usr/lib/check_mk_agent/local/ is run each time CheckMK polls the host (install: README.md).
@@ -14,6 +14,8 @@ remove the check (the router lost Tailscale for two weeks after the UniFi OS 6 u
 Per host:   CRIT  not in the tailnet (removed or logged out), node key expired, offline
             WARN  node key expires within WARN_DAYS (CRIT within CRIT_DAYS)
             OK    online
+            WARN  (added to the above) its Tailscale IP is not the one recorded in tailscale-hosts.conf (ip=...):
+                  DNS records and CheckMK addresses that use the old 100.x IP need updating (owner, 2026-12-03)
 This host:  CRIT  tailscaled not answering, or not logged in / stopped (BackendState is not "Running")
             WARN  Tailscale reports a health problem
 If this host's own Tailscale is down it cannot see the others: they go UNKNOWN, not CRIT, so one fault is one alert.
@@ -38,13 +40,27 @@ OK, WARN, CRIT, UNKNOWN = 0, 1, 2, 3
 
 
 def load_hosts(path):
-    """-> [(checkmk host, tailscale machine name)]"""
+    """-> [(checkmk host, tailscale machine name, recorded Tailscale IP or None)]
+    Line: <checkmk host> [<tailscale machine name>] [ip=<recorded 100.x IP>]"""
     hosts = []
     for line in path.read_text().splitlines():
-        parts = line.split("#")[0].split()
-        if parts:
-            hosts.append((parts[0], parts[1] if len(parts) > 1 else parts[0]))
+        words = line.split("#")[0].split()
+        if not words:
+            continue
+        ip = next((w[3:] for w in words if w.startswith("ip=")), None)
+        names = [w for w in words if not w.startswith("ip=")]
+        hosts.append((names[0], names[1] if len(names) > 1 else names[0], ip))
     return hosts
+
+
+def ip_state(current, recorded):
+    """-> (state, extra text) comparing the current Tailscale IP with the one recorded in the host list."""
+    if not recorded:
+        return OK, "; IP not recorded in tailscale-hosts.conf"
+    if current != recorded:
+        return WARN, (f"; Tailscale IP CHANGED: recorded {recorded}, now {current}: update DNS records and CheckMK "
+                      f"addresses that use {recorded}, then the ip= in tailscale-hosts.conf")
+    return OK, ""
 
 
 def tailscale_status():
@@ -130,15 +146,24 @@ def report(hosts, status, error, now, me=None):
         for p in (status.get("Peer") or {}).values():
             peers[(p.get("HostName") or "").lower()] = p
     out = []
-    for cmk_host, ts_name in hosts:
+    for entry in hosts:
+        cmk_host, ts_name = entry[0], entry[1]
+        recorded = entry[2] if len(entry) > 2 else None
         if cmk_host == me:
             state, text = (CRIT, f"tailscaled does not answer: {error}") if status is None else check_self(status, now)
+            if status is not None:
+                s2, extra = ip_state((status.get("Self", {}).get("TailscaleIPs") or ["?"])[0], recorded)
+                state, text = max(state, s2), text + extra
             block = ["<<<local:sep(0)>>>", f"{state} {SERVICE} - {text}"]
         else:
             if status is None or status.get("BackendState") != "Running":
                 state, text = UNKNOWN, f"cannot tell: Tailscale on {me} (where this check runs) is not running"
             else:
-                state, text = check_peer(peers.get(ts_name.lower()), now)
+                peer = peers.get(ts_name.lower())
+                state, text = check_peer(peer, now)
+                if peer is not None:
+                    s2, extra = ip_state((peer.get("TailscaleIPs") or ["?"])[0], recorded)
+                    state, text = max(state, s2), text + extra
             block = [f"<<<<{cmk_host}>>>>", "<<<local:sep(0)>>>", f"{state} {SERVICE} - {text}", "<<<<>>>>"]
         out.extend(block)
     # The agent's local folder is one section: after the last piggyback block, hand it back to this host.

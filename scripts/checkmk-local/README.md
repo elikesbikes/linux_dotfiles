@@ -1,5 +1,5 @@
 ---
-revision: 8
+revision: 9
 updated: 2026-12-03
 ---
 
@@ -18,7 +18,7 @@ Small scripts that add services to CheckMK through a host's agent. Each prints l
 | `blueiris_video` (+ `blueiris-monitor-cache`, `.service`) | hailmary | `Blue Iris Video` on nvr-prod-2 | agent `local/` folder (root-owned copy) |
 | `ha_zigbee` (+ `homeassistant-monitor-cache`, `.service`) | hailmary | `Zigbee` + `Zigbee <device>` on home-assistant | agent `local/` folder (root-owned copy) |
 
-## `tailscale_peers`: Tailscale on every always-up host (v1.1.0)
+## `tailscale_peers`: Tailscale on every always-up host (v1.2.0)
 
 One check for all hosts, run in one place. On hailmary it reads that host's own view of the tailnet
 (`tailscale status --json`; no API key, no secret) and writes a service **Tailscale** for each host in
@@ -28,13 +28,13 @@ for a router, a NAS, a Windows PC and a Linux server, and an update on those hos
 | State | When |
 |---|---|
 | CRIT | the host is offline in the tailnet (Tailscale stopped, logged out, uninstalled, or the host is down); its node key expired; it is no longer a machine in the tailnet |
-| WARN | its node key expires within 14 days (CRIT within 3) |
+| WARN | its node key expires within 14 days (CRIT within 3); **its Tailscale IP is not the one recorded** (`ip=` in `tailscale-hosts.conf`): the text gives the old and new IP, because DNS records and CheckMK host addresses that use the old 100.x IP need updating (since v1.2.0) |
 | OK | online; the text shows the Tailscale IP and the key expiry |
 | hailmary itself | CRIT when not logged in / stopped / `tailscaled` does not answer; WARN on a Tailscale health message |
 | UNKNOWN | hailmary's own Tailscale is down, so it cannot see the others (one fault, one alert) |
 
 **Add or remove a host:** edit `tailscale-hosts.conf` (one CheckMK host name per line; add the Tailscale machine name
-as a second word when it differs), push, copy it to the agent folder again (second command below), then in CheckMK run a service discovery on that host and activate. Only hosts
+as a second word when it differs, and `ip=<its 100.x IP>` to record its Tailscale IP), push, copy it to the agent folder again (second command below), then in CheckMK run a service discovery on that host and activate. Only hosts
 that are meant to be up all the time belong there; a host with a nightly shutdown needs its CheckMK downtime (homenas
 has one).
 
@@ -56,7 +56,15 @@ The `.conf` file is not executable, so the agent does not try to run it. A chang
 this repository reaches CheckMK only after these commands are run again. Try the check by hand: run the script with
 no argument (it only prints).
 
-**Tests:** `python -m pytest -q scripts/checkmk-local/test_tailscale_peers.py` (13 tests, pytest only).
+**When the IP changes (WARN):** Tailscale keeps a machine's 100.x IP for life; it changes only when the machine is
+removed and added again (a reinstall or a new node key). Then update every record that uses the old IP: UniFi DNS /
+Cloudflare records (on 2026-12-03 `nursfly-nvr`, `lander` and `router2.home.elikesbikes.com` pointed at 100.x IPs),
+CheckMK host addresses (`lander`, `nursfly-nvr`, `proxmox-prod-5s`, `router-prod-2`), and SSH configs; then put the new
+IP in `tailscale-hosts.conf` and copy the file to the agent folder again (second command above). IPs recorded
+2026-12-03 from hailmary's `tailscale status`.
+
+**Tests:** `python -m pytest -q scripts/checkmk-local/test_tailscale_peers.py` (17 tests, pytest only; clean with
+`-W error`). v1.2.0 run by hand on tars 2026-12-03: all 9 recorded IPs match; a changed IP is only tested with fixtures.
 
 ## `blueiris_video`: can a viewer get video out of Blue Iris? (v1.0.0)
 
@@ -172,3 +180,4 @@ device going offline (none was offline).
 | 6 | 2026-12-02 20:40 | New: `ha_zigbee` v1.0.0 with `homeassistant-monitor-cache` and its user service (owner: "add in checkmk monitoring for my zigbee devices when they go offline"): one CheckMK service per Zigbee device on the new host `home-assistant`, CRIT when Home Assistant marks it unavailable. |
 | 7 | 2026-12-02 20:58 | `ha_zigbee` live on hailmary: token item created, check installed, 62 services on `home-assistant` all OK. Docs only. |
 | 8 | 2026-12-03 10:50 | `tailscale-hosts.conf`: added `router-prod-2` (mom's UDM, new CheckMK host the same day; owner: "my moms router was never added to checkmk"). |
+| 9 | 2026-12-03 11:05 | `tailscale_peers` v1.2.0: records each host's Tailscale IP (`ip=` in `tailscale-hosts.conf`, filled 2026-12-03) and goes WARN when it changes, naming old and new IP so DNS records and CheckMK addresses get updated (owner: "record existing IP vs if the IP changes because DNS might need updating"). |

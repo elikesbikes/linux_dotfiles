@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""CheckMK local check: is every Zigbee device in Home Assistant still talking?  (v1.0.0, 2026-12-02)
+
+Why: the owner asked for an alert when a Zigbee device goes offline (2026-12-02). Home Assistant's Zigbee
+integration (ZHA) already decides that: a device it has not heard from for 2 h (plugged in) or about 6 h (battery)
+gets all its entities set to "unavailable". This check asks Home Assistant for that, once per agent run.
+
+Runs on hailmary from the agent's local folder (install: README.md) and writes, as piggyback data for the CheckMK host
+home-assistant (HA is its own host; later HA checks go there too):
+  "Zigbee <device>"  one per device: CRIT when every entity of the device is unavailable, else OK
+  "Zigbee"           summary: device count and which are offline; CRIT when Home Assistant cannot be asked
+When Home Assistant does not answer, the device services repeat their last known state marked as old, so one fault
+gives one alert (the summary), not one per device.
+
+Login: a Home Assistant long-lived token, Proton Pass item "homeassistant - checkmk monitor token". The agent runs as
+root and cannot open Proton Pass, so the user service homeassistant-monitor-cache puts the token in RAM (TOKEN,
+/dev/shm, never on disk). No token in RAM -> summary UNKNOWN with the command that fixes it.
+"""
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+
+BASE = os.environ.get("HA_URL", "http://192.168.5.18:8123")
+CMK_HOST = "home-assistant"
+TOKEN = os.environ.get("HA_TOKEN_FILE", "/dev/shm/homeassistant-monitor/token")
+RESULT = os.environ.get("HA_ZIGBEE_RESULT", "/var/lib/check_mk_agent/cache/ha_zigbee.json")
+TIMEOUT = 10  # seconds
+
+# One line per ZHA device: name <TAB> entities that exist <TAB> of those, unavailable. Disabled entities have no state
+# and are not counted (expand() only returns entities that exist), so a disabled one cannot hide an offline device.
+TEMPLATE = """{%- set zha = integration_entities('zha') -%}
+{%- for d in zha | map('device_id') | reject('none') | unique | list -%}
+{%- set live = expand(device_entities(d) | select('in', zha) | list) -%}
+{{ device_attr(d, 'name_by_user') or device_attr(d, 'name') }}\t{{ live | count }}\t\
+{{ live | selectattr('state', 'eq', 'unavailable') | list | count }}
+{% endfor -%}"""
+
+
+def ask_ha(token):
+    """-> list of (name, entities, unavailable). Raises on any HTTP or network error."""
+    req = urllib.request.Request(BASE + "/api/template", data=json.dumps({"template": TEMPLATE}).encode(),
+                                 headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        return parse(r.read().decode())
+
+
+def parse(text):
+    devices = []
+    for line in text.splitlines():
+        parts = line.split("\t")
+        if len(parts) == 3 and parts[0].strip() and parts[1].isdigit() and parts[2].isdigit():
+            devices.append((parts[0].strip(), int(parts[1]), int(parts[2])))
+    return devices
+
+
+def judge(devices):
+    """-> (summary (state, text, metrics), {device: (state, text)})."""
+    per = {}
+    offline = []
+    for name, total, unavailable in devices:
+        if total == 0:
+            continue  # every entity disabled: nothing to watch
+        if unavailable == total:
+            offline.append(name)
+            per[name] = (2, f"OFFLINE: all {total} entities unavailable in Home Assistant "
+                            "(no contact for 2 h if plugged in, about 6 h on battery)")
+        elif unavailable:
+            per[name] = (0, f"online, {unavailable} of {total} entities unavailable")
+        else:
+            per[name] = (0, f"online, {total} entities")
+    text = f"{len(per)} Zigbee devices, {len(offline)} offline"
+    if offline:
+        text += ": " + ", ".join(sorted(offline))
+    return (0, text, {"devices": len(per), "offline": len(offline)}), per
+
+
+def service(name):
+    return '"Zigbee"' if name is None else f'"Zigbee {name}"'
+
+
+def render(summary, per, note=""):
+    state, text, metrics = summary
+    perf = "|".join(f"{k}={v}" for k, v in metrics.items()) or "-"
+    lines = [f"<<<<{CMK_HOST}>>>>", "<<<local:sep(0)>>>", f"{state} {service(None)} {perf} {text}"]
+    for name in sorted(per):
+        s, t = per[name]
+        lines.append(f"{s} {service(name)} - {t}{note}")
+    # Hand the section back to this host (same convention as tailscale_peers, blueiris_video).
+    return "\n".join(lines + ["<<<<>>>>", "<<<local:sep(0)>>>"])
+
+
+def load_saved():
+    try:
+        saved = json.load(open(RESULT))
+        return saved["at"], {k: tuple(v) for k, v in saved["per"].items()}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None, {}
+
+
+def save(now, per):
+    try:
+        tmp = RESULT + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump({"at": now, "per": per}, f)
+        os.replace(tmp, RESULT)
+    except OSError:
+        pass
+
+
+def stale(state, text, now):
+    """Summary state when HA cannot be asked; the device services repeat their last state, marked as old."""
+    at, per = load_saved()
+    note = f" (last read {time.strftime('%H:%M', time.localtime(at))}, Home Assistant not answering now)" if at else ""
+    return render((state, text, {}), per, note)
+
+
+def read_token(path):
+    try:
+        t = open(path).read().strip()
+        return t or None
+    except OSError:
+        return None
+
+
+def main():
+    now = time.time()
+    token = read_token(TOKEN)
+    if not token:
+        print(stale(3, "no Home Assistant token in RAM; on hailmary run: systemctl --user start "
+                       "homeassistant-monitor-cache (as ecloaiza), see scripts/checkmk-local/README.md", now))
+        return 0
+    try:
+        devices = ask_ha(token)
+    except urllib.error.HTTPError as e:
+        why = "token refused (revoked or wrong?)" if e.code == 401 else f"HTTP {e.code}"
+        print(stale(2, f"Home Assistant at {BASE}: {why}", now))
+        return 0
+    except Exception as e:
+        print(stale(2, f"Home Assistant does not answer at {BASE}: {type(e).__name__}: {str(e)[:80]}", now))
+        return 0
+    if not devices:
+        print(stale(2, "Home Assistant answered, but lists no Zigbee devices (ZHA not loaded?)", now))
+        return 0
+    summary, per = judge(devices)
+    save(now, per)
+    print(render(summary, per))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

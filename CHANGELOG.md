@@ -7,6 +7,12 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.30.0] - 2026-12-03
+
+### Added
+- `scripts/checkmk-local/isp_ip` v1.3.0: service **Cloudflare router.elikesbikes.com** on `isp-home`: the record as
+  public DNS answers it (DoH to 1.1.1.1, no token) compared with the home IP; WARN for 15 min, then CRIT. 25 tests.
+
 ## [v1.29.0] - 2026-12-03
 
 ### Added

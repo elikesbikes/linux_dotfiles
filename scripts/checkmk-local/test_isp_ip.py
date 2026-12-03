@@ -62,10 +62,12 @@ def test_main_writes_piggyback_and_state(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(ii, "lookup", lambda: {"cloudflare": A, "icanhazip": A})
     monkeypatch.setattr(ii, "router_wan", lambda: A)
     monkeypatch.setattr(ii, "ND_FILE", str(tmp_path / "nokey"))
+    monkeypatch.setattr(ii, "dns_a", lambda name: ([A], None))
     ii.main()
     out = capsys.readouterr().out.splitlines()
     assert out[:2] == ["<<<<isp-home>>>>", "<<<local:sep(0)>>>"] and out[2].startswith(f'0 "Public IP" - {A}')
     assert out[3].startswith('3 "NextDNS linked IP" - no NextDNS API key in RAM')
+    assert out[4] == f'0 "Cloudflare router.elikesbikes.com" - router.elikesbikes.com -> {A}, the home IP'
     assert out[-2:] == ["<<<<>>>>", "<<<local:sep(0)>>>"]
     assert json.loads((tmp_path / "s.json").read_text())["ip"] == A
 
@@ -152,3 +154,40 @@ def test_read_nd_reads_key_and_profile(tmp_path):
     f.write_text("abc\n")
     assert ii.read_nd(str(f)) == ("abc", None)
     assert ii.read_nd(str(tmp_path / "missing")) == (None, None)
+
+
+def test_cloudflare_record_matching_home_is_ok():
+    state, text, since = ii.judge_record("r.example", A, ([A], None), None, NOW)
+    assert state == 0 and since is None
+
+
+def test_cloudflare_mismatch_warns_then_goes_crit_after_grace():
+    state, text, since = ii.judge_record("r.example", A, ([B], None), None, NOW)
+    assert state == 1 and since == NOW and f"-> {B}, but home is {A}" in text
+    state, text, since2 = ii.judge_record("r.example", A, ([B], None), since, NOW + 901)
+    assert state == 2 and since2 == NOW and "ddclient is not updating it" in text
+
+
+def test_cloudflare_mismatch_clears_when_fixed():
+    state, _, since = ii.judge_record("r.example", A, ([A], None), NOW - 2000, NOW)
+    assert state == 0 and since is None
+
+
+def test_cloudflare_dns_error_or_no_record():
+    assert ii.judge_record("r.example", A, ([], "DNS status 3"), None, NOW)[0] == 3
+    state, text, _ = ii.judge_record("r.example", A, ([], None), None, NOW)
+    assert state == 1 and "no A record" in text
+
+
+def test_main_keeps_the_mismatch_time_between_runs(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(ii, "STATE", str(tmp_path / "s.json"))
+    monkeypatch.setattr(ii, "lookup", lambda: {"cloudflare": A, "icanhazip": A})
+    monkeypatch.setattr(ii, "router_wan", lambda: A)
+    monkeypatch.setattr(ii, "ND_FILE", str(tmp_path / "nokey"))
+    monkeypatch.setattr(ii, "dns_a", lambda name: ([B], None))
+    ii.main()
+    first = json.loads((tmp_path / "s.json").read_text())["cloudflare"]["router.elikesbikes.com"]
+    ii.main()
+    assert json.loads((tmp_path / "s.json").read_text())["cloudflare"]["router.elikesbikes.com"] == first
+    assert json.loads((tmp_path / "s.json").read_text())["ip"] == A
+    capsys.readouterr()

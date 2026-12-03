@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""CheckMK local check: the home internet line's public (ISP) IP.  (v1.0.0, 2026-12-03)
+
+Why: the owner wants to know the ISP IP and when it changes, because DNS (NextDNS linked IP, Cloudflare records) may
+then need updating (2026-12-03, "lets start small": this is step 1; NextDNS and Cloudflare comparisons come later and
+go on the same CheckMK host).
+
+Runs on hailmary from the agent's local folder (install: README.md) and writes the service "Public IP" for the
+CheckMK host isp-home (no IP, piggyback only). It asks two outside services which address the request came from
+(Cloudflare's 1.1.1.1 trace and icanhazip); nothing about the homelab is sent.
+
+  OK    both agree; text: the IP and since when it has been the same
+  WARN  the IP changed in the last CHANGED_HOURS (text: old -> new, when); or the two services disagree
+  CRIT  neither service answers (internet down from hailmary, or both services down)
+The last IP is kept in STATE on hailmary only, never in this repository (linux_dotfiles is public on GitHub).
+"""
+import ipaddress
+import json
+import os
+import sys
+import time
+import urllib.request
+
+CMK_HOST = "isp-home"
+SERVICE = '"Public IP"'
+STATE = os.environ.get("ISP_IP_STATE", "/var/lib/check_mk_agent/cache/isp_ip.json")
+CHANGED_HOURS = 24
+TIMEOUT = 5
+SOURCES = (("cloudflare", "https://1.1.1.1/cdn-cgi/trace"), ("icanhazip", "https://ipv4.icanhazip.com"))
+
+
+def parse(name, body):
+    """-> the IPv4 address in a source's answer, or None."""
+    text = body.strip()
+    if name == "cloudflare":
+        text = next((l[3:] for l in text.splitlines() if l.startswith("ip=")), "")
+    try:
+        ip = ipaddress.ip_address(text.strip())
+    except ValueError:
+        return None
+    return str(ip) if ip.version == 4 else None
+
+
+def ask(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "checkmk-local-check"})
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        return r.read(4096).decode(errors="replace")
+
+
+def lookup():
+    """-> {source: ip or None}"""
+    found = {}
+    for name, url in SOURCES:
+        try:
+            found[name] = parse(name, ask(url))
+        except Exception:
+            found[name] = None
+    return found
+
+
+def _when(t):
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(t))
+
+
+def judge(found, saved, now):
+    """-> (state, text, metrics, new saved state)."""
+    ips = {ip for ip in found.values() if ip}
+    if not ips:
+        return 2, "no answer from " + " or ".join(found) + " (internet down from hailmary?)", {}, saved
+    if len(ips) > 1:
+        both = ", ".join(f"{k} says {v}" for k, v in found.items() if v)
+        return 1, f"the IP services disagree: {both}", {}, saved
+    ip = ips.pop()
+    note = "" if all(found.values()) else " (one of the two services did not answer)"
+    if not saved or not saved.get("ip"):
+        return 0, f"{ip} (first seen {_when(now)}){note}", {}, {"ip": ip, "since": now}
+    if saved["ip"] != ip:
+        new = {"ip": ip, "since": now, "previous": saved["ip"], "changed_at": now}
+        return 1, (f"ISP IP CHANGED: {saved['ip']} -> {ip} at {_when(now)}: NextDNS linked IP and Cloudflare "
+                   f"records may need updating{note}"), {}, new
+    hours = (now - saved.get("changed_at", 0)) / 3600
+    if saved.get("previous") and hours < CHANGED_HOURS:
+        return 1, (f"ISP IP CHANGED: {saved['previous']} -> {ip} at {_when(saved['changed_at'])}: NextDNS linked IP "
+                   f"and Cloudflare records may need updating (warning clears {CHANGED_HOURS} h after the change){note}"), \
+            {}, saved
+    return 0, f"{ip}, unchanged since {_when(saved['since'])}{note}", {"days_same": round((now - saved['since']) / 86400, 1)}, saved
+
+
+def load(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def save(path, data):
+    try:
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(data, f)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def render(state, text, metrics):
+    perf = "|".join(f"{k}={v}" for k, v in metrics.items()) or "-"
+    # Piggyback block for isp-home, then hand the section back to this host (same as the other checks here).
+    return "\n".join([f"<<<<{CMK_HOST}>>>>", "<<<local:sep(0)>>>", f"{state} {SERVICE} {perf} {text}", "<<<<>>>>",
+                      "<<<local:sep(0)>>>"])
+
+
+def main():
+    now = time.time()
+    saved = load(STATE)
+    state, text, metrics, new = judge(lookup(), saved, now)
+    if new != saved:
+        save(STATE, new)
+    print(render(state, text, metrics))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

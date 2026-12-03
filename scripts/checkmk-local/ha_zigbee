@@ -113,7 +113,7 @@ def save(now, per):
 def stale(state, text, now):
     """Summary state when HA cannot be asked; the device services repeat their last state, marked as old."""
     at, per = load_saved()
-    note = f" (last read {time.strftime('%H:%M', time.localtime(at))}, Home Assistant not answering now)" if at else ""
+    note = f" (last read {time.strftime('%H:%M', time.localtime(at))}; not checked now, see the service Zigbee)" if at else ""
     return render((state, text, {}), per, note)
 
 

@@ -1,5 +1,5 @@
 ---
-revision: 9
+revision: 10
 updated: 2026-12-03
 ---
 
@@ -17,6 +17,7 @@ Small scripts that add services to CheckMK through a host's agent. Each prints l
 | `ollama_reachable` | endurance | Ollama | agent `local/` folder |
 | `blueiris_video` (+ `blueiris-monitor-cache`, `.service`) | hailmary | `Blue Iris Video` on nvr-prod-2 | agent `local/` folder (root-owned copy) |
 | `ha_zigbee` (+ `homeassistant-monitor-cache`, `.service`) | hailmary | `Zigbee` + `Zigbee <device>` on home-assistant | agent `local/` folder (root-owned copy) |
+| `isp_ip` | hailmary | `Public IP` on isp-home | agent `local/` folder (root-owned copy) |
 
 ## `tailscale_peers`: Tailscale on every always-up host (v1.2.0)
 
@@ -168,6 +169,37 @@ Assistant (with a different token): 60 devices, 0 offline; no token gives UNKNOW
 device services repeated. Live on hailmary since 2026-12-02 20:56: 62 services on `home-assistant`, all OK. **Not tested:** a real
 device going offline (none was offline).
 
+## `isp_ip`: the home internet line's public IP (v1.0.0)
+
+Owner, 2026-12-03: monitor the ISP IP, then compare it with what NextDNS and Cloudflare have ("lets start small": this
+is step 1). Each agent run on hailmary asks two outside services which address the request came from (Cloudflare's
+`https://1.1.1.1/cdn-cgi/trace` and `https://ipv4.icanhazip.com`; nothing about the homelab is sent) and writes the
+service **Public IP** for the CheckMK host **isp-home** (no IP address, no agent, piggyback only; the NextDNS and
+Cloudflare checks will be added to the same host).
+
+| State | When |
+|---|---|
+| OK | both services agree; text: the IP and since when it is unchanged. Metric `days_same` |
+| WARN | the IP changed: `old -> new` and when; stays WARN for 24 h after the change, then OK with the new IP. Also when the two services give different IPs |
+| CRIT | neither service answers (internet down from hailmary) |
+
+**No IP in this repository.** linux_dotfiles is public on GitHub, so the last IP is kept only on hailmary in
+`/var/lib/check_mk_agent/cache/isp_ip.json` (first run records it). Delete that file to start over.
+
+**Install or update (on hailmary; root, so the owner runs it):**
+
+```bash
+cd ~/devops/github/linux_dotfiles/scripts/checkmk-local
+sudo install -m 755 isp_ip /usr/lib/check_mk_agent/local/
+```
+
+Then in CheckMK: service discovery on `isp-home`, activate. Try by hand: `ISP_IP_STATE=/dev/shm/isp-test.json ./isp_ip`.
+
+**Tests:** `python -m pytest -q scripts/checkmk-local/test_isp_ip.py` (8 tests, no network; clean with `-W error`).
+Run by hand on tars 2026-12-03: both services gave the same IP, which matches the router's WAN address (`eth4` on
+router-prod-1b holds the public IP directly). **Not tested:** a real IP change. Mom's site (double NAT behind her ISP
+router) is not covered yet.
+
 ## Revision history
 
 | Rev | Date | Change |
@@ -181,3 +213,4 @@ device going offline (none was offline).
 | 7 | 2026-12-02 20:58 | `ha_zigbee` live on hailmary: token item created, check installed, 62 services on `home-assistant` all OK. Docs only. |
 | 8 | 2026-12-03 10:50 | `tailscale-hosts.conf`: added `router-prod-2` (mom's UDM, new CheckMK host the same day; owner: "my moms router was never added to checkmk"). |
 | 9 | 2026-12-03 12:23 | `tailscale_peers` v1.2.0: records each host's Tailscale IP (`ip=` in `tailscale-hosts.conf`, filled 2026-12-03) and goes WARN when it changes, naming old and new IP so DNS records and CheckMK addresses get updated (owner: "record existing IP vs if the IP changes because DNS might need updating"). |
+| 10 | 2026-12-03 12:45 | New: `isp_ip` v1.0.0 (owner: "monitor the ISP ip", step 1 before NextDNS and Cloudflare): service `Public IP` on the new CheckMK host `isp-home`, WARN for 24 h when the IP changes. |

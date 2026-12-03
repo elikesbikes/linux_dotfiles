@@ -7,6 +7,13 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.27.0] - 2026-12-03
+
+### Added
+- `scripts/checkmk-local/isp_ip` v1.0.0: CheckMK local check (hailmary) for the home internet line's public IP:
+  service **Public IP** on the new CheckMK host `isp-home`, WARN for 24 h when the IP changes, CRIT when it cannot
+  be read. The IP is kept only on hailmary, never in this public repository. 8 tests.
+
 ## [v1.26.0] - 2026-12-03
 
 ### Added

@@ -7,6 +7,15 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.25.0] - 2026-12-02
+
+### Added
+- `scripts/checkmk-local/ha_zigbee` v1.0.0: CheckMK local check (hailmary) that asks Home Assistant which Zigbee (ZHA)
+  devices have every entity unavailable and writes one service per device (`Zigbee <device>`, CRIT when offline) plus a
+  `Zigbee` summary to the new CheckMK host `home-assistant`. With `homeassistant-monitor-cache` +
+  `homeassistant-monitor-cache.service` (token from Proton Pass into RAM) and 11 tests. See
+  `scripts/checkmk-local/README.md`.
+
 ## [v1.24.1] - 2026-12-01
 
 ### Fixed

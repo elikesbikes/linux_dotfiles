@@ -1,6 +1,6 @@
 ---
-revision: 5
-updated: 2026-12-01
+revision: 6
+updated: 2026-12-02
 ---
 
 # CheckMK local checks
@@ -16,6 +16,7 @@ Small scripts that add services to CheckMK through a host's agent. Each prints l
 | `honcho_queue` | endurance | `Honcho API` | agent `local/` folder |
 | `ollama_reachable` | endurance | Ollama | agent `local/` folder |
 | `blueiris_video` (+ `blueiris-monitor-cache`, `.service`) | hailmary | `Blue Iris Video` on nvr-prod-2 | agent `local/` folder (root-owned copy) |
+| `ha_zigbee` (+ `homeassistant-monitor-cache`, `.service`) | hailmary | `Zigbee` + `Zigbee <device>` on home-assistant | agent `local/` folder (root-owned copy) |
 
 ## `tailscale_peers`: Tailscale on every always-up host (v1.1.0)
 
@@ -107,6 +108,57 @@ picture and video steps run against a small fake server). Tested by hand on 2026
 (the 2026-12-01 error was not captured, so it is not proven that this check would have caught it), and whether a
 camera that reconnects for a few seconds makes the service flap.
 
+## `ha_zigbee`: is every Zigbee device still talking? (v1.0.0)
+
+Owner, 2026-12-02: "add in checkmk monitoring for my zigbee devices when they go offline". Home Assistant's Zigbee
+integration (ZHA) already decides when a device is gone: after 2 hours without contact for a plugged-in device and
+about 6 hours for a battery device (ZHA defaults, changed in Settings → Devices & services → Zigbee → Configure), it
+sets every entity of that device to `unavailable`. This check asks Home Assistant for that with one call to
+`/api/template` per agent run (each minute) and writes, as piggyback data, to the CheckMK host **home-assistant**
+(192.168.5.18, no agent, piggyback only; HA is its own host, so later HA checks go there too):
+
+| Service | State | When |
+|---|---|---|
+| `Zigbee <device>` (one per device, named as in HA) | CRIT | every entity of the device is unavailable |
+| | OK | otherwise; the text says when some (not all) entities are unavailable |
+| `Zigbee` (summary) | OK | text: how many devices and which are offline (no second alert for them). Metrics `devices`, `offline` |
+| | CRIT | Home Assistant does not answer, refuses the token, or lists no Zigbee devices |
+| | UNKNOWN | the token is not in RAM on hailmary; the text gives the command |
+
+When Home Assistant cannot be asked, the device services repeat their last state from
+`/var/lib/check_mk_agent/cache/ha_zigbee.json`, marked with the time it was read, so one fault gives one alert.
+Devices whose entities are all disabled are left out. **A new or renamed device** needs a service discovery on
+`home-assistant` (the `Check_MK Discovery` service shows it as unmonitored); a removed one leaves a service that goes
+UNKNOWN until the discovery removes it.
+
+**The token, never in plain text on disk.** A Home Assistant long-lived token made for this check only, Proton Pass
+item `homeassistant - checkmk monitor token` (HOMELAB, field password). Same pattern as `blueiris_video`: the user
+service `homeassistant-monitor-cache.service` (ecloaiza, once at boot) runs `homeassistant-monitor-cache`, which loads
+the token with `pass-secrets.sh` and writes it to `/dev/shm/homeassistant-monitor/token` (RAM, mode 600). After a new
+token: `systemctl --user restart homeassistant-monitor-cache`.
+
+**Install or update (on hailmary).** The service, as ecloaiza:
+
+```bash
+systemctl --user enable --now ~/devops/github/linux_dotfiles/scripts/checkmk-local/homeassistant-monitor-cache.service
+```
+
+The check, as root (so the owner runs it; a root-owned copy, not a link):
+
+```bash
+cd ~/devops/github/linux_dotfiles/scripts/checkmk-local
+sudo install -m 755 ha_zigbee /usr/lib/check_mk_agent/local/
+```
+
+Then in CheckMK: service discovery on `home-assistant`, accept the `Zigbee` services, activate. Try it by hand without
+root: `HA_ZIGBEE_RESULT=/dev/shm/hz-test.json ./ha_zigbee` (it only prints).
+
+**Tests:** `python -m pytest -q scripts/checkmk-local/test_ha_zigbee.py` (11 tests, pytest only; the HA call runs
+against a small fake server; clean with `-W error`). Tested by hand on 2026-12-02 from tars against the real Home
+Assistant (with a different token): 60 devices, 0 offline; no token gives UNKNOWN, HA down gives one CRIT with the
+device services repeated. **Not tested:** a real device going offline (none was offline), and the run on hailmary
+(waits for the token, see below).
+
 ## Revision history
 
 | Rev | Date | Change |
@@ -116,3 +168,4 @@ camera that reconnects for a few seconds makes the service flap.
 | 3 | 2026-11-28 21:39 | `tailscale_peers` v1.1.0: run by the CheckMK agent from its `local/` folder instead of n8n → MCC runner (owner: "I dont want n8n to be a monitoring solution"). The output now ends with a local-section header. |
 | 4 | 2026-12-01 20:16 | New: `blueiris_video` v1.0.0 with `blueiris-monitor-cache` and its user service (owner: "we need a better way to monitor blue iris", adastra#165): signs in as a viewer, checks every camera and pulls a picture and live video. |
 | 5 | 2026-12-01 20:20 | `blueiris-monitor-cache` v1.0.1: reads Proton Pass through `pass-secrets.sh` (`pp_load`) instead of a bare `pass-cli` call, which failed on hailmary ("requires an authenticated client": no open session there). |
+| 6 | 2026-12-02 20:40 | New: `ha_zigbee` v1.0.0 with `homeassistant-monitor-cache` and its user service (owner: "add in checkmk monitoring for my zigbee devices when they go offline"): one CheckMK service per Zigbee device on the new host `home-assistant`, CRIT when Home Assistant marks it unavailable. |

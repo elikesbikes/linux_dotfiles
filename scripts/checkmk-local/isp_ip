@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CheckMK local check: the home internet line's public (ISP) IP.  (v1.1.0, 2026-12-03)
+"""CheckMK local check: the home internet line's public (ISP) IP.  (v1.2.0, 2026-12-03)
 
 Why: the owner wants to know the ISP IP and when it changes, because DNS (NextDNS linked IP, Cloudflare records) may
 then need updating (2026-12-03, "lets start small": this is step 1; NextDNS and Cloudflare comparisons come later and
@@ -19,6 +19,12 @@ CheckMK host isp-home (no IP, piggyback only). Sources:
         router's public WAN address is not the IP the outside sees
   CRIT  neither service answers (internet down from hailmary, or both services down)
 The last IP is kept in STATE on hailmary only, never in this repository (linux_dotfiles is public on GitHub).
+
+Second service "NextDNS linked IP" (v1.2.0, step 2): the linked IP of one NextDNS profile (NextDNS API, read only)
+compared with the IP above. CRIT when they differ or the profile has none (NextDNS then no longer knows queries from
+home are yours); UNKNOWN when the key or profile name is not in RAM or the API cannot be read. The API is asked at
+most every ND_EVERY seconds. Key and profile name: Proton Pass item "nextdns - api key" (fields "API key" and
+"profile"), put in RAM by the user service nextdns-monitor-cache (the profile name stays out of this public repo).
 """
 import ipaddress
 import json
@@ -27,6 +33,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 
 CMK_HOST = "isp-home"
@@ -36,6 +43,10 @@ CHANGED_HOURS = 24
 TIMEOUT = 5
 SOURCES = (("cloudflare", "https://1.1.1.1/cdn-cgi/trace"), ("icanhazip", "https://ipv4.icanhazip.com"))
 ROUTER_HOST = os.environ.get("ISP_IP_ROUTER_HOST", "router-prod-1b")
+ND_SERVICE = '"NextDNS linked IP"'
+ND_FILE = os.environ.get("NEXTDNS_KEY_FILE", "/dev/shm/nextdns-monitor/key")
+ND_API = "https://api.nextdns.io"
+ND_EVERY = 600         # seconds between NextDNS API reads
 CMK_CONTAINER, CMK_SITE_USER = "checkmk-prod-1", "elikesbikes"
 # A router WAN address in one of these is behind another NAT (an ISP router or carrier NAT), not the ISP IP itself.
 BEHIND_NAT = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10",
@@ -154,20 +165,77 @@ def save(path, data):
         pass
 
 
-def render(state, text, metrics):
+def nextdns_linked(key, profile):
+    """-> (linked IP or None, error or None) for the profile with that exact name."""
+    def get(path):
+        req = urllib.request.Request(ND_API + path, headers={"X-Api-Key": key, "User-Agent": "checkmk-local-check"})
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            return json.loads(r.read())
+    try:
+        match = [p for p in get("/profiles").get("data", []) if p.get("name") == profile]
+        if not match:
+            return None, f"no NextDNS profile named {profile!r}"
+        linked = ((get(f"/profiles/{match[0]['id']}").get("data") or {}).get("setup") or {}).get("linkedIp") or {}
+        return linked.get("ip"), None
+    except urllib.error.HTTPError as e:
+        e.close()
+        return None, "API key refused (HTTP 403)" if e.code in (401, 403) else f"NextDNS API HTTP {e.code}"
+    except Exception as e:
+        return None, f"NextDNS API: {type(e).__name__}"
+
+
+def read_nd(path):
+    try:
+        with open(path) as f:
+            lines = f.read().split("\n")
+    except OSError:
+        return None, None
+    return (lines[0].strip() or None), (lines[1].strip() if len(lines) > 1 and lines[1].strip() else None)
+
+
+def judge_nextdns(home_ip, cred, cached, now, fetch=nextdns_linked):
+    """-> (state, text, new cache). cred = (key, profile); cached = {"at", "profile", "ip", "error"} or None."""
+    key, profile = cred
+    if not key:
+        return 3, ("no NextDNS API key in RAM; on hailmary run: systemctl --user start nextdns-monitor-cache "
+                   "(as ecloaiza)"), cached
+    if not profile:
+        return 3, ("no NextDNS profile name: add a field 'profile' to the Proton Pass item 'nextdns - api key', "
+                   "then restart nextdns-monitor-cache"), cached
+    if not cached or cached.get("profile") != profile or now - cached.get("at", 0) >= ND_EVERY or cached.get("error"):
+        ip, error = fetch(key, profile)
+        cached = {"at": now, "profile": profile, "ip": ip, "error": error}
+    if cached["error"]:
+        return 3, cached["error"], cached
+    if not home_ip:
+        return 3, f"profile {profile}: linked IP {cached['ip']}; home IP unknown right now", cached
+    if not cached["ip"]:
+        return 2, f"profile {profile} has no linked IP (home IP is {home_ip}): NextDNS → Setup → Linked IP", cached
+    if cached["ip"] != home_ip:
+        return 2, (f"profile {profile} is linked to {cached['ip']}, but home is {home_ip}: update it in NextDNS → "
+                   "Setup → Linked IP (queries from home are not matched to this profile)"), cached
+    return 0, f"profile {profile} is linked to {home_ip}, the home IP", cached
+
+
+def render(state, text, metrics, extra=()):
     perf = "|".join(f"{k}={v}" for k, v in metrics.items()) or "-"
     # Piggyback block for isp-home, then hand the section back to this host (same as the other checks here).
-    return "\n".join([f"<<<<{CMK_HOST}>>>>", "<<<local:sep(0)>>>", f"{state} {SERVICE} {perf} {text}", "<<<<>>>>",
-                      "<<<local:sep(0)>>>"])
+    return "\n".join([f"<<<<{CMK_HOST}>>>>", "<<<local:sep(0)>>>", f"{state} {SERVICE} {perf} {text}", *extra,
+                      "<<<<>>>>", "<<<local:sep(0)>>>"])
 
 
 def main():
     now = time.time()
-    saved = load(STATE)
-    state, text, metrics, new = judge(lookup(), saved, now, router_wan())
-    if new != saved:
-        save(STATE, new)
-    print(render(state, text, metrics))
+    saved = load(STATE) or {}
+    nd_cached = saved.get("nextdns")
+    ip_saved = {k: v for k, v in saved.items() if k != "nextdns"} or None
+    state, text, metrics, new = judge(lookup(), ip_saved, now, router_wan())
+    home_ip = (new or {}).get("ip") if state != 2 else None
+    nd_state, nd_text, nd_cached = judge_nextdns(home_ip, read_nd(ND_FILE), nd_cached, now)
+    record = dict(new or {}, nextdns=nd_cached) if nd_cached else (new or {})
+    if record != saved:
+        save(STATE, record)
+    print(render(state, text, metrics, [f"{nd_state} {ND_SERVICE} - {nd_text}"]))
     return 0
 
 

@@ -7,6 +7,13 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.29.0] - 2026-12-03
+
+### Added
+- `scripts/checkmk-local/isp_ip` v1.2.0: second service **NextDNS linked IP** on `isp-home`: CRIT when the NextDNS
+  profile's linked IP is not the home IP. With `nextdns-monitor-cache` + `nextdns-monitor-cache.service` (API key and
+  profile name from Proton Pass into RAM). 20 tests.
+
 ## [v1.28.0] - 2026-12-03
 
 ### Added

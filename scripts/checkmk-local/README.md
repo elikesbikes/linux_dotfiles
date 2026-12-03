@@ -1,5 +1,5 @@
 ---
-revision: 11
+revision: 12
 updated: 2026-12-03
 ---
 
@@ -17,7 +17,7 @@ Small scripts that add services to CheckMK through a host's agent. Each prints l
 | `ollama_reachable` | endurance | Ollama | agent `local/` folder |
 | `blueiris_video` (+ `blueiris-monitor-cache`, `.service`) | hailmary | `Blue Iris Video` on nvr-prod-2 | agent `local/` folder (root-owned copy) |
 | `ha_zigbee` (+ `homeassistant-monitor-cache`, `.service`) | hailmary | `Zigbee` + `Zigbee <device>` on home-assistant | agent `local/` folder (root-owned copy) |
-| `isp_ip` | hailmary | `Public IP` on isp-home | agent `local/` folder (root-owned copy) |
+| `isp_ip` (+ `nextdns-monitor-cache`, `.service`) | hailmary | `Public IP`, `NextDNS linked IP` on isp-home | agent `local/` folder (root-owned copy) |
 
 ## `tailscale_peers`: Tailscale on every always-up host (v1.2.0)
 
@@ -169,7 +169,7 @@ Assistant (with a different token): 60 devices, 0 offline; no token gives UNKNOW
 device services repeated. Live on hailmary since 2026-12-02 20:56: 62 services on `home-assistant`, all OK. **Not tested:** a real
 device going offline (none was offline).
 
-## `isp_ip`: the home internet line's public IP (v1.1.0)
+## `isp_ip`: the home internet line's public IP (v1.2.0)
 
 Owner, 2026-12-03: monitor the ISP IP, then compare it with what NextDNS and Cloudflare have ("lets start small": this
 is step 1). Each agent run on hailmary asks two outside services which address the request came from (Cloudflare's
@@ -191,6 +191,22 @@ cover her site. `ISP_IP_ROUTER_HOST=""` switches the router source off.
 | WARN | the IP changed: `old -> new` and when; stays WARN for 24 h after the change, then OK with the new IP. Also when the two services give different IPs, or when the router's public WAN address is not the IP the internet sees |
 | CRIT | neither service answers (internet down from hailmary) |
 
+**Second service, `NextDNS linked IP` (v1.2.0, step 2):** reads the linked IP of one NextDNS profile with the
+NextDNS API (`GET /profiles`, `GET /profiles/<id>` → `setup.linkedIp.ip`; read only, at most every 10 minutes) and
+compares it with the IP above.
+
+| State | When |
+|---|---|
+| OK | the profile is linked to the home IP |
+| CRIT | it is linked to another IP, or to none: NextDNS no longer matches queries from home to the profile. Fix in NextDNS → Setup → Linked IP |
+| UNKNOWN | no key or profile name in RAM, the key is refused, the API cannot be read, or the profile name is not found |
+
+Key and profile name come from the Proton Pass item `nextdns - api key` (HOMELAB): field **API key**, and field
+**profile** with the profile's name (kept out of this public repository). The user service
+`nextdns-monitor-cache.service` (ecloaiza, once at boot) runs `nextdns-monitor-cache`, which writes both to
+`/dev/shm/nextdns-monitor/key` (RAM, mode 600). Install it as ecloaiza:
+`systemctl --user enable --now ~/devops/github/linux_dotfiles/scripts/checkmk-local/nextdns-monitor-cache.service`.
+
 **No IP in this repository.** linux_dotfiles is public on GitHub, so the last IP is kept only on hailmary in
 `/var/lib/check_mk_agent/cache/isp_ip.json` (first run records it). Delete that file to start over.
 
@@ -203,7 +219,7 @@ sudo install -m 755 isp_ip /usr/lib/check_mk_agent/local/
 
 Then in CheckMK: service discovery on `isp-home`, activate. Try by hand: `ISP_IP_STATE=/dev/shm/isp-test.json ./isp_ip`.
 
-**Tests:** `python -m pytest -q scripts/checkmk-local/test_isp_ip.py` (14 tests, no network; clean with `-W error`). v1.1.0 run on hailmary 2026-12-03: "router router-prod-1b WAN agrees".
+**Tests:** `python -m pytest -q scripts/checkmk-local/test_isp_ip.py` (20 tests, no network; clean with `-W error`). v1.2.0 run by hand on tars 2026-12-03 with the real key: "profile … is linked to … the home IP". v1.1.0 run on hailmary 2026-12-03: "router router-prod-1b WAN agrees".
 Run by hand on tars 2026-12-03: both services gave the same IP, which matches the router's WAN address (`eth4` on
 router-prod-1b holds the public IP directly). **Not tested:** a real IP change. Mom's site (double NAT behind her ISP
 router) is not covered yet.
@@ -223,3 +239,4 @@ router) is not covered yet.
 | 9 | 2026-12-03 12:23 | `tailscale_peers` v1.2.0: records each host's Tailscale IP (`ip=` in `tailscale-hosts.conf`, filled 2026-12-03) and goes WARN when it changes, naming old and new IP so DNS records and CheckMK addresses get updated (owner: "record existing IP vs if the IP changes because DNS might need updating"). |
 | 10 | 2026-12-03 12:45 | New: `isp_ip` v1.0.0 (owner: "monitor the ISP ip", step 1 before NextDNS and Cloudflare): service `Public IP` on the new CheckMK host `isp-home`, WARN for 24 h when the IP changes. |
 | 11 | 2026-12-03 12:59 | `isp_ip` v1.1.0: the router's own WAN address (from CheckMK's UniFi data) as a third source; private WAN addresses (double NAT, mom's site) are not compared (owner: "add router as a another source"). |
+| 12 | 2026-12-03 13:04 | `isp_ip` v1.2.0: service `NextDNS linked IP` (step 2; owner created the NextDNS API key), with `nextdns-monitor-cache` + its user service. |

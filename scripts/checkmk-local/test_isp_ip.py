@@ -61,9 +61,11 @@ def test_main_writes_piggyback_and_state(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(ii, "STATE", str(tmp_path / "s.json"))
     monkeypatch.setattr(ii, "lookup", lambda: {"cloudflare": A, "icanhazip": A})
     monkeypatch.setattr(ii, "router_wan", lambda: A)
+    monkeypatch.setattr(ii, "ND_FILE", str(tmp_path / "nokey"))
     ii.main()
     out = capsys.readouterr().out.splitlines()
     assert out[:2] == ["<<<<isp-home>>>>", "<<<local:sep(0)>>>"] and out[2].startswith(f'0 "Public IP" - {A}')
+    assert out[3].startswith('3 "NextDNS linked IP" - no NextDNS API key in RAM')
     assert out[-2:] == ["<<<<>>>>", "<<<local:sep(0)>>>"]
     assert json.loads((tmp_path / "s.json").read_text())["ip"] == A
 
@@ -101,3 +103,52 @@ def test_router_wan_parses_the_unifi_device_line(monkeypatch):
         stdout = "State: connected, Type: udm, Version: 6.0.21.1, IP: 203.0.113.7, Satisfaction: 0%\n"
     monkeypatch.setattr(ii.subprocess, "run", lambda *a, **k: R())
     assert ii.router_wan("router-prod-1b") == A
+
+
+def _fetch(ip, error=None, calls=None):
+    def f(key, profile):
+        if calls is not None:
+            calls.append(profile)
+        return ip, error
+    return f
+
+
+def test_nextdns_linked_to_home_is_ok():
+    state, text, cache = ii.judge_nextdns(A, ("k", "Home"), None, NOW, _fetch(A))
+    assert state == 0 and f"linked to {A}, the home IP" in text and cache["ip"] == A
+
+
+def test_nextdns_linked_elsewhere_is_crit():
+    state, text, _ = ii.judge_nextdns(A, ("k", "Home"), None, NOW, _fetch(B))
+    assert state == 2 and f"linked to {B}, but home is {A}" in text
+
+
+def test_nextdns_without_linked_ip_is_crit():
+    state, text, _ = ii.judge_nextdns(A, ("k", "Home"), None, NOW, _fetch(None))
+    assert state == 2 and "no linked IP" in text
+
+
+def test_nextdns_api_is_asked_at_most_every_ten_minutes():
+    calls = []
+    _, _, cache = ii.judge_nextdns(A, ("k", "Home"), None, NOW, _fetch(A, calls=calls))
+    ii.judge_nextdns(A, ("k", "Home"), cache, NOW + 60, _fetch(A, calls=calls))
+    assert calls == ["Home"]
+    ii.judge_nextdns(A, ("k", "Home"), cache, NOW + 601, _fetch(A, calls=calls))
+    assert calls == ["Home", "Home"]
+
+
+def test_nextdns_errors_and_missing_setup_are_unknown():
+    assert ii.judge_nextdns(A, (None, None), None, NOW)[0] == 3
+    state, text, _ = ii.judge_nextdns(A, ("k", None), None, NOW)
+    assert state == 3 and "profile" in text
+    state, text, _ = ii.judge_nextdns(A, ("k", "Home"), None, NOW, _fetch(None, "API key refused (HTTP 403)"))
+    assert state == 3 and "refused" in text
+
+
+def test_read_nd_reads_key_and_profile(tmp_path):
+    f = tmp_path / "key"
+    f.write_text("abc\nHome")
+    assert ii.read_nd(str(f)) == ("abc", "Home")
+    f.write_text("abc\n")
+    assert ii.read_nd(str(f)) == ("abc", None)
+    assert ii.read_nd(str(tmp_path / "missing")) == (None, None)

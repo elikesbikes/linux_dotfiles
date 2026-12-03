@@ -1,5 +1,5 @@
 ---
-revision: 6
+revision: 7
 updated: 2026-12-02
 ---
 
@@ -131,7 +131,8 @@ Devices whose entities are all disabled are left out. **A new or renamed device*
 `home-assistant` (the `Check_MK Discovery` service shows it as unmonitored); a removed one leaves a service that goes
 UNKNOWN until the discovery removes it.
 
-**The token, never in plain text on disk.** A Home Assistant long-lived token made for this check only, Proton Pass
+**The token, never in plain text on disk.** A Home Assistant long-lived token made for this check only (client name
+`checkmk-hailmary`, owner's HA user, 10 years; rotate in HA under profile → Security), Proton Pass
 item `homeassistant - checkmk monitor token` (HOMELAB, field password). Same pattern as `blueiris_video`: the user
 service `homeassistant-monitor-cache.service` (ecloaiza, once at boot) runs `homeassistant-monitor-cache`, which loads
 the token with `pass-secrets.sh` and writes it to `/dev/shm/homeassistant-monitor/token` (RAM, mode 600). After a new
@@ -156,8 +157,8 @@ root: `HA_ZIGBEE_RESULT=/dev/shm/hz-test.json ./ha_zigbee` (it only prints).
 **Tests:** `python -m pytest -q scripts/checkmk-local/test_ha_zigbee.py` (11 tests, pytest only; the HA call runs
 against a small fake server; clean with `-W error`). Tested by hand on 2026-12-02 from tars against the real Home
 Assistant (with a different token): 60 devices, 0 offline; no token gives UNKNOWN, HA down gives one CRIT with the
-device services repeated. **Not tested:** a real device going offline (none was offline), and the run on hailmary
-(waits for the token, see below).
+device services repeated. Live on hailmary since 2026-12-02 20:56: 62 services on `home-assistant`, all OK. **Not tested:** a real
+device going offline (none was offline).
 
 ## Revision history
 
@@ -169,3 +170,4 @@ device services repeated. **Not tested:** a real device going offline (none was 
 | 4 | 2026-12-01 20:16 | New: `blueiris_video` v1.0.0 with `blueiris-monitor-cache` and its user service (owner: "we need a better way to monitor blue iris", adastra#165): signs in as a viewer, checks every camera and pulls a picture and live video. |
 | 5 | 2026-12-01 20:20 | `blueiris-monitor-cache` v1.0.1: reads Proton Pass through `pass-secrets.sh` (`pp_load`) instead of a bare `pass-cli` call, which failed on hailmary ("requires an authenticated client": no open session there). |
 | 6 | 2026-12-02 20:40 | New: `ha_zigbee` v1.0.0 with `homeassistant-monitor-cache` and its user service (owner: "add in checkmk monitoring for my zigbee devices when they go offline"): one CheckMK service per Zigbee device on the new host `home-assistant`, CRIT when Home Assistant marks it unavailable. |
+| 7 | 2026-12-02 20:58 | `ha_zigbee` live on hailmary: token item created, check installed, 62 services on `home-assistant` all OK. Docs only. |

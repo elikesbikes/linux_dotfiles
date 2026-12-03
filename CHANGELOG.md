@@ -7,6 +7,12 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.25.1] - 2026-12-02
+
+### Changed
+- Docs only: `scripts/checkmk-local/README.md` rev 7, `ha_zigbee` is live on hailmary (60 Zigbee devices OK) and how
+  its Home Assistant token is made and rotated.
+
 ## [v1.25.0] - 2026-12-02
 
 ### Added

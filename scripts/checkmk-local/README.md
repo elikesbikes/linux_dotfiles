@@ -1,5 +1,5 @@
 ---
-revision: 14
+revision: 15
 updated: 2026-12-03
 ---
 
@@ -17,7 +17,7 @@ Small scripts that add services to CheckMK through a host's agent. Each prints l
 | `ollama_reachable` | endurance | Ollama | agent `local/` folder |
 | `blueiris_video` (+ `blueiris-monitor-cache`, `.service`) | hailmary | `Blue Iris Video` on nvr-prod-2 | agent `local/` folder (root-owned copy) |
 | `ha_zigbee` (+ `homeassistant-monitor-cache`, `.service`) | hailmary | `Zigbee` + `Zigbee <device>` on home-assistant | agent `local/` folder (root-owned copy) |
-| `isp_ip` (+ `nextdns-monitor-cache`, `.service`) | hailmary | `Public IP`, `NextDNS linked IP <profile>` (one per profile), `Cloudflare router.elikesbikes.com` on isp-home | agent `local/` folder (root-owned copy) |
+| `isp_ip` (+ `nextdns-monitor-cache`, `.service`) | hailmary; proxmox-prod-5s | hailmary: `Public IP`, `NextDNS linked IP <profile>` (one per profile), `Cloudflare router.elikesbikes.com` on isp-home. proxmox-prod-5s: `Public IP` on isp-mom | agent `local/` folder (root-owned copy) |
 
 ## `tailscale_peers`: Tailscale on every always-up host (v1.2.0)
 
@@ -169,7 +169,9 @@ Assistant (with a different token): 60 devices, 0 offline; no token gives UNKNOW
 device services repeated. Live on hailmary since 2026-12-02 20:56: 62 services on `home-assistant`, all OK. **Not tested:** a real
 device going offline (none was offline).
 
-## `isp_ip`: the home internet line's public IP (v1.4.0)
+## `isp_ip`: the home internet line's public IP (v1.5.0)
+
+**Mom's line (v1.5.0):** the same file on **proxmox-prod-5s** (at mom's house) reports to the CheckMK host `isp-mom` (no IP, piggyback, parent router-prod-2) with `Public IP` only. The machine is picked by host name in `SITES` at the top of the file, so there is no config file. Her router's WAN is private (double NAT), so the router comparison is off; NextDNS and Cloudflare are off too (her line has neither). Install there with `sudo install -m 755 isp_ip /usr/lib/check_mk_agent/local/` from a copy of this folder.
 
 Owner, 2026-12-03: monitor the ISP IP, then compare it with what NextDNS and Cloudflare have ("lets start small": this
 is step 1). Each agent run on hailmary asks two outside services which address the request came from (Cloudflare's
@@ -232,7 +234,7 @@ sudo install -m 755 isp_ip /usr/lib/check_mk_agent/local/
 
 Then in CheckMK: service discovery on `isp-home`, activate. Try by hand: `ISP_IP_STATE=/dev/shm/isp-test.json ./isp_ip`.
 
-**Tests:** `python -m pytest -q scripts/checkmk-local/test_isp_ip.py` (26 tests, no network; clean with `-W error`). v1.4.0 run on hailmary 2026-12-03 with two profiles: both OK. v1.3.0 run on hailmary 2026-12-03: all three services OK. v1.2.0 run by hand on tars 2026-12-03 with the real key: "profile … is linked to … the home IP". v1.1.0 run on hailmary 2026-12-03: "router router-prod-1b WAN agrees".
+**Tests:** `python -m pytest -q scripts/checkmk-local/test_isp_ip.py` (28 tests, no network; clean with `-W error`). v1.5.0 run by hand 2026-12-03 on proxmox-prod-5s (isp-mom, Public IP only, OK) and hailmary (isp-home, unchanged, all OK). v1.4.0 run on hailmary 2026-12-03 with two profiles: both OK. v1.3.0 run on hailmary 2026-12-03: all three services OK. v1.2.0 run by hand on tars 2026-12-03 with the real key: "profile … is linked to … the home IP". v1.1.0 run on hailmary 2026-12-03: "router router-prod-1b WAN agrees".
 Run by hand on tars 2026-12-03: both services gave the same IP, which matches the router's WAN address (`eth4` on
 router-prod-1b holds the public IP directly). **Not tested:** a real IP change. Mom's site (double NAT behind her ISP
 router) is not covered yet.
@@ -255,3 +257,4 @@ router) is not covered yet.
 | 12 | 2026-12-03 13:04 | `isp_ip` v1.2.0: service `NextDNS linked IP` (step 2; owner created the NextDNS API key), with `nextdns-monitor-cache` + its user service. |
 | 13 | 2026-12-03 14:27 | `isp_ip` v1.3.0: service `Cloudflare router.elikesbikes.com` (step 3), public DNS compared with the home IP, WARN then CRIT after 15 min. |
 | 14 | 2026-12-03 15:02 | `isp_ip` v1.4.0: one `NextDNS linked IP <profile>` service per profile in the comma-separated `profile` field (owner: watch the kids profile too). |
+| 15 | 2026-12-03 15:43 | `isp_ip` v1.5.0: per-machine `SITES`; proxmox-prod-5s reports mom's line to `isp-mom`, Public IP only (owner: "yes isp-mom"). |

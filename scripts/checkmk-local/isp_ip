@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CheckMK local check: the home internet line's public (ISP) IP.  (v1.4.0, 2026-12-03)
+"""CheckMK local check: the home internet line's public (ISP) IP.  (v1.5.0, 2026-12-03)
 
 Why: the owner wants to know the ISP IP and when it changes, because DNS (NextDNS linked IP, Cloudflare records) may
 then need updating (2026-12-03, "lets start small": this is step 1; NextDNS and Cloudflare comparisons come later and
@@ -30,8 +30,14 @@ Third kind of service, "Cloudflare <record>" (v1.3.0, step 3), one per name in C
 as public DNS answers it (DNS over HTTPS to 1.1.1.1; no Cloudflare token: the records are DNS only, not proxied)
 compared with the home IP. The record is kept current by ddclient on hailmary (daemon, every 5 min). A mismatch is
 WARN for the first CF_GRACE seconds (ddclient interval + DNS cache TTL), CRIT after; UNKNOWN when DNS cannot be asked.
+
+Per machine (v1.5.0, owner "yes isp-mom" 2026-12-03): SITES, picked by the short host name, sets the CheckMK host and
+which comparisons run. hailmary (and any host not listed) = isp-home with all of the above. proxmox-prod-5s, at mom's
+house behind her double NAT, = isp-mom with "Public IP" only: her router's WAN is a private address, and her line has
+no NextDNS profile or DNS record of its own to compare.
 """
 import ipaddress
+import socket
 import json
 import os
 import re
@@ -41,18 +47,26 @@ import time
 import urllib.error
 import urllib.request
 
-CMK_HOST = "isp-home"
+HOSTNAME = socket.gethostname().split(".")[0]
+SITES = {
+    "proxmox-prod-5s": {"cmk_host": "isp-mom", "router_host": "", "nextdns": False, "cf_records": (),
+                        "change_hint": "DNS names or allow-lists that point at mom's house may need updating"},
+}
+SITE = SITES.get(HOSTNAME, {})
+CMK_HOST = SITE.get("cmk_host", "isp-home")
+NEXTDNS = SITE.get("nextdns", True)
+CHANGE_HINT = SITE.get("change_hint", "NextDNS linked IP and Cloudflare records may need updating")
 SERVICE = '"Public IP"'
 STATE = os.environ.get("ISP_IP_STATE", "/var/lib/check_mk_agent/cache/isp_ip.json")
 CHANGED_HOURS = 24
 TIMEOUT = 5
 SOURCES = (("cloudflare", "https://1.1.1.1/cdn-cgi/trace"), ("icanhazip", "https://ipv4.icanhazip.com"))
-ROUTER_HOST = os.environ.get("ISP_IP_ROUTER_HOST", "router-prod-1b")
+ROUTER_HOST = os.environ.get("ISP_IP_ROUTER_HOST", SITE.get("router_host", "router-prod-1b"))
 ND_SERVICE = '"NextDNS linked IP"'
 ND_FILE = os.environ.get("NEXTDNS_KEY_FILE", "/dev/shm/nextdns-monitor/key")
 ND_API = "https://api.nextdns.io"
 ND_EVERY = 600         # seconds between NextDNS API reads
-CF_RECORDS = ("router.elikesbikes.com",)
+CF_RECORDS = SITE.get("cf_records", ("router.elikesbikes.com",))
 CF_DOH = "https://1.1.1.1/dns-query"
 CF_GRACE = 900         # seconds a mismatch may last before CRIT (ddclient every 5 min + 5 min DNS cache)
 CMK_CONTAINER, CMK_SITE_USER = "checkmk-prod-1", "elikesbikes"
@@ -135,7 +149,7 @@ def judge(found, saved, now, router=None):
 def _judge(found, saved, now):
     ips = {ip for ip in found.values() if ip}
     if not ips:
-        return 2, "no answer from " + " or ".join(found) + " (internet down from hailmary?)", {}, saved
+        return 2, "no answer from " + " or ".join(found) + f" (internet down from {HOSTNAME}?)", {}, saved
     if len(ips) > 1:
         both = ", ".join(f"{k} says {v}" for k, v in found.items() if v)
         return 1, f"the IP services disagree: {both}", {}, saved
@@ -145,12 +159,11 @@ def _judge(found, saved, now):
         return 0, f"{ip} (first seen {_when(now)}){note}", {}, {"ip": ip, "since": now}
     if saved["ip"] != ip:
         new = {"ip": ip, "since": now, "previous": saved["ip"], "changed_at": now}
-        return 1, (f"ISP IP CHANGED: {saved['ip']} -> {ip} at {_when(now)}: NextDNS linked IP and Cloudflare "
-                   f"records may need updating{note}"), {}, new
+        return 1, (f"ISP IP CHANGED: {saved['ip']} -> {ip} at {_when(now)}: {CHANGE_HINT}{note}"), {}, new
     hours = (now - saved.get("changed_at", 0)) / 3600
     if saved.get("previous") and hours < CHANGED_HOURS:
-        return 1, (f"ISP IP CHANGED: {saved['previous']} -> {ip} at {_when(saved['changed_at'])}: NextDNS linked IP "
-                   f"and Cloudflare records may need updating (warning clears {CHANGED_HOURS} h after the change){note}"), \
+        return 1, (f"ISP IP CHANGED: {saved['previous']} -> {ip} at {_when(saved['changed_at'])}: {CHANGE_HINT} "
+                   f"(warning clears {CHANGED_HOURS} h after the change){note}"), \
             {}, saved
     return 0, f"{ip}, unchanged since {_when(saved['since'])}{note}", {"days_same": round((now - saved['since']) / 86400, 1)}, saved
 
@@ -274,7 +287,7 @@ def main():
     key, profiles = read_nd(ND_FILE)
     nd_all = nd_cached if isinstance(nd_cached, dict) and "at" not in nd_cached else {}
     lines = []
-    names = [n.strip() for n in (profiles or "").split(",") if n.strip()] or [None]
+    names = ([n.strip() for n in (profiles or "").split(",") if n.strip()] or [None]) if NEXTDNS else []
     for name in names:
         nd_state, nd_text, c = judge_nextdns(home_ip, (key, name), nd_all.get(name or ""), now)
         if c:

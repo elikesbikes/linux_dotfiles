@@ -7,6 +7,13 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.32.0] - 2026-12-03
+
+### Added
+- `scripts/checkmk-local/isp_ip` v1.5.0: per-machine profiles (`SITES`, by host name). On proxmox-prod-5s it reports
+  mom's line to the CheckMK host `isp-mom`, `Public IP` only (double NAT: no router comparison; no NextDNS or
+  Cloudflare). hailmary unchanged. 28 tests.
+
 ## [v1.31.0] - 2026-12-03
 
 ### Added

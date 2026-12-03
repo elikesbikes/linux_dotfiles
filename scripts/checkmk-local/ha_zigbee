@@ -94,7 +94,8 @@ def render(summary, per, note=""):
 
 def load_saved():
     try:
-        saved = json.load(open(RESULT))
+        with open(RESULT) as f:
+            saved = json.load(f)
         return saved["at"], {k: tuple(v) for k, v in saved["per"].items()}
     except (OSError, ValueError, KeyError, TypeError):
         return None, {}
@@ -119,7 +120,8 @@ def stale(state, text, now):
 
 def read_token(path):
     try:
-        t = open(path).read().strip()
+        with open(path) as f:
+            t = f.read().strip()
         return t or None
     except OSError:
         return None
@@ -135,6 +137,7 @@ def main():
     try:
         devices = ask_ha(token)
     except urllib.error.HTTPError as e:
+        e.close()
         why = "token refused (revoked or wrong?)" if e.code == 401 else f"HTTP {e.code}"
         print(stale(2, f"Home Assistant at {BASE}: {why}", now))
         return 0

@@ -77,6 +77,7 @@ def ha(monkeypatch, tmp_path):
     _Fake.status, _Fake.body = 200, "dev-1\t3\t0\ndev-2\t2\t2\n"
     yield tmp_path
     srv.shutdown()
+    srv.server_close()
 
 
 def test_main_asks_ha_with_token_and_saves(ha, capsys):
@@ -86,7 +87,7 @@ def test_main_asks_ha_with_token_and_saves(ha, capsys):
     assert "integration_entities('zha')" in _Fake.seen["template"]
     assert '0 "Zigbee" devices=2|offline=1 2 Zigbee devices, 1 offline: dev-2' in out
     assert '2 "Zigbee dev-2" - OFFLINE' in out
-    assert json.load(open(ha / "result.json"))["per"]["dev-1"] == [0, "online, 3 entities"]
+    assert json.loads((ha / "result.json").read_text())["per"]["dev-1"] == [0, "online, 3 entities"]
 
 
 def test_ha_down_gives_one_crit_and_repeats_last_device_states(ha, capsys, monkeypatch):

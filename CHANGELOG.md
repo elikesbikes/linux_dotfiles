@@ -7,6 +7,11 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.25.2] - 2026-12-03
+
+### Changed
+- `scripts/checkmk-local/tailscale-hosts.conf`: `router-prod-2` (mom's router) now gets a **Tailscale** service.
+
 ## [v1.25.1] - 2026-12-02
 
 ### Changed

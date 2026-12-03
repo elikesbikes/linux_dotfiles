@@ -1,6 +1,6 @@
 ---
-revision: 7
-updated: 2026-12-02
+revision: 8
+updated: 2026-12-03
 ---
 
 # CheckMK local checks
@@ -171,3 +171,4 @@ device going offline (none was offline).
 | 5 | 2026-12-01 20:20 | `blueiris-monitor-cache` v1.0.1: reads Proton Pass through `pass-secrets.sh` (`pp_load`) instead of a bare `pass-cli` call, which failed on hailmary ("requires an authenticated client": no open session there). |
 | 6 | 2026-12-02 20:40 | New: `ha_zigbee` v1.0.0 with `homeassistant-monitor-cache` and its user service (owner: "add in checkmk monitoring for my zigbee devices when they go offline"): one CheckMK service per Zigbee device on the new host `home-assistant`, CRIT when Home Assistant marks it unavailable. |
 | 7 | 2026-12-02 20:58 | `ha_zigbee` live on hailmary: token item created, check installed, 62 services on `home-assistant` all OK. Docs only. |
+| 8 | 2026-12-03 10:50 | `tailscale-hosts.conf`: added `router-prod-2` (mom's UDM, new CheckMK host the same day; owner: "my moms router was never added to checkmk"). |

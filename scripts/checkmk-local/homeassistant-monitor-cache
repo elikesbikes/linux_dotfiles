@@ -1,0 +1,19 @@
+#!/bin/bash
+# Put the Home Assistant monitoring token in RAM for the CheckMK local check ha_zigbee (v1.0.0, 2026-12-02).
+# Reads Proton Pass item "homeassistant - checkmk monitor token" (vault HOMELAB) with the standard loader
+# (pass-secrets.sh: this host's own PAT from the TPM, one login, logged to syslog) and writes the token to /dev/shm
+# (RAM only, gone at reboot, never on disk). Run by the user service homeassistant-monitor-cache.service at boot; run
+# it by hand after the token changes:  systemctl --user restart homeassistant-monitor-cache
+set -u
+DIR=/dev/shm/homeassistant-monitor
+# shellcheck source=/dev/null
+source "$HOME/scripts/proton-pass/pass-secrets.sh"
+if ! pp_load homeassistant-monitor "CheckMK check ha_zigbee: token into RAM" \
+        "HA_MON_TOKEN|homeassistant - checkmk monitor token|password"; then
+    echo "homeassistant-monitor-cache: could not read 'homeassistant - checkmk monitor token' from Proton Pass" >&2
+    exit 1
+fi
+umask 077
+mkdir -p "$DIR" && chmod 700 "$DIR"
+printf '%s' "$HA_MON_TOKEN" > "$DIR/token.tmp" && mv "$DIR/token.tmp" "$DIR/token"
+echo "homeassistant-monitor-cache: token is in RAM"

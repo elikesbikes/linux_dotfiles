@@ -1,0 +1,14 @@
+#!/bin/bash
+# Start cf-ddns with this host's Cloudflare token from Proton Pass, in its environment only.  (v1.0.0, 2026-12-03)
+# Standard loader (pass-secrets.sh: this host's own PAT from the TPM, one login, logged to syslog). The token is never
+# written to disk or to this public repository. Run by cf-ddns.service (user service, linger).
+set -u
+ITEM="cloudflare - $(hostname -s) ddclient"
+# shellcheck source=/dev/null
+source "$HOME/scripts/proton-pass/pass-secrets.sh"
+if ! pp_load cf-ddns "cf-ddns: Cloudflare DNS token" "CF_TOKEN|$ITEM|password"; then
+    echo "cf-ddns-start: could not read '$ITEM' from Proton Pass" >&2
+    exit 1
+fi
+export CF_TOKEN
+exec python3 -I "$(dirname "$(readlink -f "$0")")/cf-ddns"

@@ -1,0 +1,13 @@
+# User service (ecloaiza, linger): keep this host's Cloudflare record at the line's public IP. Install: README.md.
+[Unit]
+Description=cf-ddns: this host's Cloudflare A record follows the public IP (token from Proton Pass)
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/home/ecloaiza/devops/github/linux_dotfiles/scripts/ddns/cf-ddns-start
+Restart=on-failure
+RestartSec=300
+
+[Install]
+WantedBy=default.target

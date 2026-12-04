@@ -1,0 +1,43 @@
+#!/bin/bash
+# ddclient for one Cloudflare record, run as the user (not root), with its config built in RAM.  (v1.0.0, 2026-12-03)
+#
+# Why: mom's house (behind router-prod-2, double NAT) needs the same public DNS record + updater as home
+# (router.elikesbikes.com is kept by ddclient on hailmary). Owner 2026-12-03: record router2.home.elikesbikes.com,
+# updated from nursfly-srv (VM at her house), with a DNS-only Cloudflare token of its own.
+#
+# The token comes from Proton Pass (standard loader pass-secrets.sh: this host's own PAT from the TPM, logged to
+# syslog) and only lives in /dev/shm/ddclient/ddclient.conf (RAM, mode 600, gone at reboot), never on disk and never
+# in this public repository. The record per host is in the case below. The IP is the one the internet sees
+# (icanhazip), which is the only way behind double NAT. ddclient's own cache stays in ~/.cache/ddclient.
+# Run by ddclient-ram.service (user service, linger). After a change: systemctl --user restart ddclient-ram
+set -u
+case "$(hostname -s)" in
+    nursfly-srv) RECORD=router2.home.elikesbikes.com ;;
+    *) echo "ddclient-ram: no record set for host $(hostname -s); see the case in $0" >&2; exit 1 ;;
+esac
+ZONE=elikesbikes.com
+ITEM="cloudflare - $(hostname -s) ddclient"
+DIR=/dev/shm/ddclient
+# shellcheck source=/dev/null
+source "$HOME/scripts/proton-pass/pass-secrets.sh"
+if ! pp_load ddclient "ddclient: Cloudflare token for $RECORD into RAM" "CF_TOKEN|$ITEM|password"; then
+    echo "ddclient-ram: could not read '$ITEM' from Proton Pass" >&2
+    exit 1
+fi
+umask 077
+mkdir -p "$DIR" "$HOME/.cache/ddclient" && chmod 700 "$DIR"
+cat > "$DIR/ddclient.conf.tmp" <<EOF
+# Written by ddclient-ram from Proton Pass; RAM only.
+daemon=300
+syslog=yes
+ssl=yes
+pid=$DIR/ddclient.pid
+cache=$HOME/.cache/ddclient/ddclient.cache
+usev4=webv4, webv4=https://ipv4.icanhazip.com/
+protocol=cloudflare, zone=$ZONE, ttl=300, login=token, password='$CF_TOKEN'
+$RECORD
+EOF
+mv "$DIR/ddclient.conf.tmp" "$DIR/ddclient.conf"
+unset CF_TOKEN
+echo "ddclient-ram: config in RAM, keeping $RECORD (zone $ZONE) at the public IP every 5 min"
+exec /usr/bin/ddclient -foreground -file "$DIR/ddclient.conf"

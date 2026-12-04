@@ -1,6 +1,6 @@
 ---
 revision: 1
-updated: 2026-12-03 18:05
+updated: 2026-12-03 17:55
 ---
 
 # ddns: ddclient as a user, config in RAM
@@ -42,4 +42,4 @@ of the script and its own `cloudflare - <host> ddclient` token.
 
 | Rev | Date | Change |
 |---|---|---|
-| 1 | 2026-12-03 18:05 | New: `ddclient-ram` v1.0.0 + user service, for router2.home.elikesbikes.com from nursfly-srv. |
+| 1 | 2026-12-03 17:55 | New: `ddclient-ram` v1.0.0 + user service, for router2.home.elikesbikes.com from nursfly-srv. |

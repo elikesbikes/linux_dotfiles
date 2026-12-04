@@ -213,7 +213,7 @@ def test_each_nextdns_profile_gets_its_own_service(tmp_path, monkeypatch, capsys
 
 def test_mom_site_is_public_ip_only(tmp_path, monkeypatch, capsys):
     site = ii.SITES["nursfly-srv"]
-    for k, v in (("CMK_HOST", site["cmk_host"]), ("ROUTER_HOST", site["router_host"]), ("NEXTDNS", site["nextdns"]),
+    for k, v in (("CMK_HOST", site["cmk_host"]), ("ROUTER_HOST", site["router_host"]), ("NEXTDNS", False),
                  ("CF_RECORDS", site["cf_records"]), ("CHANGE_HINT", site["change_hint"])):
         monkeypatch.setattr(ii, k, v)
     monkeypatch.setattr(ii, "STATE", str(tmp_path / "s.json"))
@@ -224,8 +224,21 @@ def test_mom_site_is_public_ip_only(tmp_path, monkeypatch, capsys):
     assert out[0] == "<<<<isp-mom>>>>" and out[2] == f'0 "Public IP" - {A} (first seen ' + out[2].split("(first seen ")[1]
     assert out[3:] == ["<<<<>>>>", "<<<local:sep(0)>>>"]
     state, text, _, _ = ii.judge({"cloudflare": B, "icanhazip": B}, {"ip": A, "since": NOW}, NOW)
-    assert state == 1 and "mom's house" in text and "NextDNS" not in text
+    assert state == 1 and "mom's house" in text
 
 
 def test_unlisted_host_stays_isp_home():
     assert ii.SITES.get("hailmary") is None and ii.CMK_HOST == "isp-home" or ii.HOSTNAME in ii.SITES
+
+
+def test_mom_site_nextdns_uses_its_own_field_and_wording(monkeypatch):
+    site = ii.SITES["nursfly-srv"]
+    monkeypatch.setattr(ii, "ND_FIELD", site["nd_field"])
+    monkeypatch.setattr(ii, "LINE", site["line"])
+    monkeypatch.setattr(ii, "LINE_IP", f"{site['line']} IP")
+    state, text, _ = ii.judge_nextdns(A, ("k", None), None, NOW)
+    assert state == 3 and "'profile-mom'" in text
+    state, text, _ = ii.judge_nextdns(A, ("k", "Mom"), None, NOW, _fetch(A))
+    assert state == 0 and text == f"profile Mom is linked to {A}, mom's line IP"
+    state, text, _ = ii.judge_nextdns(A, ("k", "Mom"), None, NOW, _fetch(B))
+    assert state == 2 and f"but mom's line is {A}" in text

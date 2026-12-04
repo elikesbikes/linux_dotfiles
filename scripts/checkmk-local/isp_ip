@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CheckMK local check: the home internet line's public (ISP) IP.  (v1.5.1, 2026-12-03)
+"""CheckMK local check: the home internet line's public (ISP) IP.  (v1.6.0, 2026-12-03)
 
 Why: the owner wants to know the ISP IP and when it changes, because DNS (NextDNS linked IP, Cloudflare records) may
 then need updating (2026-12-03, "lets start small": this is step 1; NextDNS and Cloudflare comparisons come later and
@@ -33,8 +33,9 @@ WARN for the first CF_GRACE seconds (ddclient interval + DNS cache TTL), CRIT af
 
 Per machine (v1.5.0, owner "yes isp-mom" 2026-12-03): SITES, picked by the short host name, sets the CheckMK host and
 which comparisons run. hailmary (and any host not listed) = isp-home with all of the above. nursfly-srv (VM 102 on
-proxmox-prod-5s, at mom's house behind her double NAT; nothing runs on the Proxmox host itself) = isp-mom with "Public IP" only: her router's WAN is a private address, and her line has
-no NextDNS profile or DNS record of its own to compare.
+proxmox-prod-5s, at mom's house behind her double NAT; nothing runs on the Proxmox host itself) = isp-mom: her router's WAN is a private address, so no router comparison. Since v1.6.0 (owner: "the same checks as
+home, that was the whole purpose") her line also gets the NextDNS comparison; its profile name comes from the field
+"profile-mom" of the same Proton Pass item (nextdns-monitor-cache picks the field by host name).
 """
 import ipaddress
 import socket
@@ -49,12 +50,16 @@ import urllib.request
 
 HOSTNAME = socket.gethostname().split(".")[0]
 SITES = {
-    "nursfly-srv": {"cmk_host": "isp-mom", "router_host": "", "nextdns": False, "cf_records": (),
-                        "change_hint": "DNS names or allow-lists that point at mom's house may need updating"},
+    "nursfly-srv": {"cmk_host": "isp-mom", "router_host": "", "cf_records": (), "line": "mom's line",
+                    "nd_field": "profile-mom",
+                    "change_hint": "NextDNS linked IP and DNS records for mom's house may need updating"},
 }
 SITE = SITES.get(HOSTNAME, {})
 CMK_HOST = SITE.get("cmk_host", "isp-home")
 NEXTDNS = SITE.get("nextdns", True)
+ND_FIELD = SITE.get("nd_field", "profile")   # Proton Pass field holding the profile name(s)
+LINE = SITE.get("line", "home")
+LINE_IP = "the home IP" if LINE == "home" else f"{LINE} IP"
 CHANGE_HINT = SITE.get("change_hint", "NextDNS linked IP and Cloudflare records may need updating")
 SERVICE = '"Public IP"'
 STATE = os.environ.get("ISP_IP_STATE", "/var/lib/check_mk_agent/cache/isp_ip.json")
@@ -218,10 +223,10 @@ def judge_nextdns(home_ip, cred, cached, now, fetch=nextdns_linked):
     """-> (state, text, new cache). cred = (key, profile); cached = {"at", "profile", "ip", "error"} or None."""
     key, profile = cred
     if not key:
-        return 3, ("no NextDNS API key in RAM; on hailmary run: systemctl --user start nextdns-monitor-cache "
+        return 3, (f"no NextDNS API key in RAM; on {HOSTNAME} run: systemctl --user start nextdns-monitor-cache "
                    "(as ecloaiza)"), cached
     if not profile:
-        return 3, ("no NextDNS profile name: add a field 'profile' to the Proton Pass item 'nextdns - api key', "
+        return 3, (f"no NextDNS profile name: add a field '{ND_FIELD}' to the Proton Pass item 'nextdns - api key', "
                    "then restart nextdns-monitor-cache"), cached
     if not cached or cached.get("profile") != profile or now - cached.get("at", 0) >= ND_EVERY or cached.get("error"):
         ip, error = fetch(key, profile)
@@ -229,13 +234,13 @@ def judge_nextdns(home_ip, cred, cached, now, fetch=nextdns_linked):
     if cached["error"]:
         return 3, cached["error"], cached
     if not home_ip:
-        return 3, f"profile {profile}: linked IP {cached['ip']}; home IP unknown right now", cached
+        return 3, f"profile {profile}: linked IP {cached['ip']}; {LINE} IP unknown right now", cached
     if not cached["ip"]:
-        return 2, f"profile {profile} has no linked IP (home IP is {home_ip}): NextDNS → Setup → Linked IP", cached
+        return 2, f"profile {profile} has no linked IP ({LINE} IP is {home_ip}): NextDNS → Setup → Linked IP", cached
     if cached["ip"] != home_ip:
-        return 2, (f"profile {profile} is linked to {cached['ip']}, but home is {home_ip}: update it in NextDNS → "
-                   "Setup → Linked IP (queries from home are not matched to this profile)"), cached
-    return 0, f"profile {profile} is linked to {home_ip}, the home IP", cached
+        return 2, (f"profile {profile} is linked to {cached['ip']}, but {LINE} is {home_ip}: update it in NextDNS → "
+                   f"Setup → Linked IP (queries from {LINE} are not matched to this profile)"), cached
+    return 0, f"profile {profile} is linked to {home_ip}, {LINE_IP}", cached
 
 
 def dns_a(name):

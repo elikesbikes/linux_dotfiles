@@ -1,17 +1,23 @@
 #!/bin/bash
-# Put the NextDNS API key (and the profile to check) in RAM for the CheckMK check isp_ip (v1.0.0, 2026-12-03).
+# Put the NextDNS API key (and the profile to check) in RAM for the CheckMK check isp_ip (v1.1.0, 2026-12-03).
 # Reads Proton Pass item "nextdns - api key" (vault HOMELAB): field "API key", and the optional field "profile" (the
 # NextDNS profile name to compare, kept out of this public repository; default in isp_ip when missing). Standard
 # loader (pass-secrets.sh: this host's own PAT from the TPM, one login, logged to syslog); writes to /dev/shm (RAM
 # only, gone at reboot, never on disk). Run by nextdns-monitor-cache.service at boot; after a change:
 #   systemctl --user restart nextdns-monitor-cache
+# v1.1.0: the profile field depends on the host (must match SITES in isp_ip): nursfly-srv (mom's house) reads
+# "profile-mom", every other host "profile".
 set -u
 DIR=/dev/shm/nextdns-monitor
+case "$(hostname -s)" in
+    nursfly-srv) FIELD=profile-mom ;;
+    *) FIELD=profile ;;
+esac
 # shellcheck source=/dev/null
 source "$HOME/scripts/proton-pass/pass-secrets.sh"
 if ! pp_load nextdns-monitor "CheckMK check isp_ip: NextDNS API key into RAM" \
         "ND_KEY|nextdns - api key|API key" \
-        "?ND_PROFILE|nextdns - api key|profile"; then
+        "?ND_PROFILE|nextdns - api key|$FIELD"; then
     echo "nextdns-monitor-cache: could not read 'nextdns - api key' from Proton Pass" >&2
     exit 1
 fi

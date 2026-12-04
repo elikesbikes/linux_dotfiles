@@ -7,6 +7,14 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.33.0] - 2026-12-03
+
+### Added
+- `scripts/checkmk-local/isp_ip` v1.6.0: NextDNS linked-IP check for mom's line too (isp-mom on nursfly-srv); texts
+  name the line ("mom's line") instead of "home". 29 tests.
+- `scripts/checkmk-local/nextdns-monitor-cache` v1.1.0: reads the profile from field `profile-mom` on nursfly-srv,
+  `profile` elsewhere.
+
 ## [v1.32.1] - 2026-12-03
 
 ### Fixed

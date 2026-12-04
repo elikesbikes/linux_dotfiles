@@ -212,7 +212,7 @@ def test_each_nextdns_profile_gets_its_own_service(tmp_path, monkeypatch, capsys
 
 
 def test_mom_site_is_public_ip_only(tmp_path, monkeypatch, capsys):
-    site = ii.SITES["proxmox-prod-5s"]
+    site = ii.SITES["nursfly-srv"]
     for k, v in (("CMK_HOST", site["cmk_host"]), ("ROUTER_HOST", site["router_host"]), ("NEXTDNS", site["nextdns"]),
                  ("CF_RECORDS", site["cf_records"]), ("CHANGE_HINT", site["change_hint"])):
         monkeypatch.setattr(ii, k, v)

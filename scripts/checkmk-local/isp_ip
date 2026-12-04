@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CheckMK local check: the home internet line's public (ISP) IP.  (v1.5.0, 2026-12-03)
+"""CheckMK local check: the home internet line's public (ISP) IP.  (v1.5.1, 2026-12-03)
 
 Why: the owner wants to know the ISP IP and when it changes, because DNS (NextDNS linked IP, Cloudflare records) may
 then need updating (2026-12-03, "lets start small": this is step 1; NextDNS and Cloudflare comparisons come later and
@@ -32,8 +32,8 @@ compared with the home IP. The record is kept current by ddclient on hailmary (d
 WARN for the first CF_GRACE seconds (ddclient interval + DNS cache TTL), CRIT after; UNKNOWN when DNS cannot be asked.
 
 Per machine (v1.5.0, owner "yes isp-mom" 2026-12-03): SITES, picked by the short host name, sets the CheckMK host and
-which comparisons run. hailmary (and any host not listed) = isp-home with all of the above. proxmox-prod-5s, at mom's
-house behind her double NAT, = isp-mom with "Public IP" only: her router's WAN is a private address, and her line has
+which comparisons run. hailmary (and any host not listed) = isp-home with all of the above. nursfly-srv (VM 102 on
+proxmox-prod-5s, at mom's house behind her double NAT; nothing runs on the Proxmox host itself) = isp-mom with "Public IP" only: her router's WAN is a private address, and her line has
 no NextDNS profile or DNS record of its own to compare.
 """
 import ipaddress
@@ -49,7 +49,7 @@ import urllib.request
 
 HOSTNAME = socket.gethostname().split(".")[0]
 SITES = {
-    "proxmox-prod-5s": {"cmk_host": "isp-mom", "router_host": "", "nextdns": False, "cf_records": (),
+    "nursfly-srv": {"cmk_host": "isp-mom", "router_host": "", "nextdns": False, "cf_records": (),
                         "change_hint": "DNS names or allow-lists that point at mom's house may need updating"},
 }
 SITE = SITES.get(HOSTNAME, {})

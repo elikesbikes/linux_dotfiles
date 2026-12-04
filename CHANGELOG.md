@@ -7,6 +7,13 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.32.1] - 2026-12-03
+
+### Fixed
+- `scripts/checkmk-local/isp_ip` v1.5.1: the isp-mom profile is for **nursfly-srv** (VM 102 at mom's house), not the
+  Proxmox host proxmox-prod-5s (owner: nothing runs on Proxmox hosts).
+- `scripts/checkmk-local/tailscale-hosts.conf`: + nursfly-srv.
+
 ## [v1.32.0] - 2026-12-03
 
 ### Added

@@ -3,13 +3,15 @@
 
 Why: mom's house (behind router-prod-2, double NAT) needs what home has: a public record that follows the ISP IP
 (owner 2026-12-03: router2.home.elikesbikes.com, updated from nursfly-srv, the VM at her house). It replaces ddclient
-there: on 2026-12-03 ddclient 3.11.2 wrote 1.0.1.1 (a Cloudflare address, not her IP) on its first run; cause not
-found. This updater never writes unless two independent services agree on one public, global IPv4.
+there: on 2026-12-03 ddclient 3.11.2 wrote 1.0.1.1 (not her IP; where it came from is not known) on its first
+run. Likely cause, not proven: the config used the newer usev4=webv4 with a URL, home's hailmary uses use=web,
+web=ipify-ipv4. This updater never writes unless two independent services agree on one public, global IPv4.
 
 Each round (every INTERVAL seconds):
   1. ask Cloudflare's 1.1.1.1 trace and icanhazip which address the request came from;
   2. both must answer the same IPv4, and it must be global (not private, CGNAT, loopback, link-local,
-     reserved or Cloudflare's own 1.0.0.0/24-1.1.1.0/24); otherwise nothing is written and the reason is logged;
+     reserved, or Cloudflare's resolvers 1.0.0.0/24 and 1.1.1.0/24); otherwise nothing is written and the reason is
+     logged;
   3. read the record (A, DNS only) through the Cloudflare API; write only when it differs.
 The record must already exist (it is never created or deleted here). Every change and every refusal goes to syslog
 (tag cf-ddns -> Graylog) and stdout (journal).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CheckMK local check: the home internet line's public (ISP) IP.  (v1.6.0, 2026-12-03)
+"""CheckMK local check: the home internet line's public (ISP) IP.  (v1.7.0, 2026-12-03)
 
 Why: the owner wants to know the ISP IP and when it changes, because DNS (NextDNS linked IP, Cloudflare records) may
 then need updating (2026-12-03, "lets start small": this is step 1; NextDNS and Cloudflare comparisons come later and
@@ -28,7 +28,8 @@ most every ND_EVERY seconds. Key and profile name: Proton Pass item "nextdns - a
 
 Third kind of service, "Cloudflare <record>" (v1.3.0, step 3), one per name in CF_RECORDS: the record's A address
 as public DNS answers it (DNS over HTTPS to 1.1.1.1; no Cloudflare token: the records are DNS only, not proxied)
-compared with the home IP. The record is kept current by ddclient on hailmary (daemon, every 5 min). A mismatch is
+compared with the home IP. The record is kept current by ddclient on hailmary (daemon, every 5 min); mom's line
+(v1.7.0) by cf-ddns on nursfly-srv (scripts/ddns, every 5 min). A mismatch is
 WARN for the first CF_GRACE seconds (ddclient interval + DNS cache TTL), CRIT after; UNKNOWN when DNS cannot be asked.
 
 Per machine (v1.5.0, owner "yes isp-mom" 2026-12-03): SITES, picked by the short host name, sets the CheckMK host and
@@ -50,7 +51,8 @@ import urllib.request
 
 HOSTNAME = socket.gethostname().split(".")[0]
 SITES = {
-    "nursfly-srv": {"cmk_host": "isp-mom", "router_host": "", "cf_records": (), "line": "mom's line",
+    "nursfly-srv": {"cmk_host": "isp-mom", "router_host": "", "cf_records": ("router2.home.elikesbikes.com",),
+                    "line": "mom's line", "updater": "cf-ddns on nursfly-srv (user service cf-ddns)",
                     "nd_field": "profile-mom",
                     "change_hint": "NextDNS linked IP and DNS records for mom's house may need updating"},
 }
@@ -60,6 +62,7 @@ NEXTDNS = SITE.get("nextdns", True)
 ND_FIELD = SITE.get("nd_field", "profile")   # Proton Pass field holding the profile name(s)
 LINE = SITE.get("line", "home")
 LINE_IP = "the home IP" if LINE == "home" else f"{LINE} IP"
+UPDATER = SITE.get("updater", "ddclient on hailmary (ddclient.service)")
 CHANGE_HINT = SITE.get("change_hint", "NextDNS linked IP and Cloudflare records may need updating")
 SERVICE = '"Public IP"'
 STATE = os.environ.get("ISP_IP_STATE", "/var/lib/check_mk_agent/cache/isp_ip.json")
@@ -262,17 +265,17 @@ def judge_record(name, home_ip, answer, since, now):
     if error:
         return 3, f"{name}: {error}", since
     if not home_ip:
-        return 3, f"{name} -> {', '.join(addrs) or 'nothing'}; home IP unknown right now", since
+        return 3, f"{name} -> {', '.join(addrs) or 'nothing'}; {LINE} IP unknown right now", since
     if addrs == [home_ip]:
-        return 0, f"{name} -> {home_ip}, the home IP", None
+        return 0, f"{name} -> {home_ip}, {LINE_IP}", None
     since = since or now
     shown = ", ".join(addrs) or "no A record"
     minutes = int((now - since) // 60)
     if now - since < CF_GRACE:
-        return 1, (f"{name} -> {shown}, but home is {home_ip} for {minutes} min (ddclient on hailmary should fix it "
-                   f"within {CF_GRACE // 60} min)"), since
-    return 2, (f"{name} -> {shown}, but home is {home_ip} for {minutes} min: ddclient is not updating it (check "
-               "ddclient.service on hailmary, or the record in Cloudflare)"), since
+        return 1, (f"{name} -> {shown}, but {LINE} is {home_ip} for {minutes} min ({UPDATER.split(' (')[0]} should "
+                   f"fix it within {CF_GRACE // 60} min)"), since
+    return 2, (f"{name} -> {shown}, but {LINE} is {home_ip} for {minutes} min: it is not being updated (check "
+               f"{UPDATER}, or the record in Cloudflare)"), since
 
 
 def render(state, text, metrics, extra=()):

@@ -165,7 +165,7 @@ def test_cloudflare_mismatch_warns_then_goes_crit_after_grace():
     state, text, since = ii.judge_record("r.example", A, ([B], None), None, NOW)
     assert state == 1 and since == NOW and f"-> {B}, but home is {A}" in text
     state, text, since2 = ii.judge_record("r.example", A, ([B], None), since, NOW + 901)
-    assert state == 2 and since2 == NOW and "ddclient is not updating it" in text
+    assert state == 2 and since2 == NOW and "it is not being updated (check ddclient on hailmary" in text
 
 
 def test_cloudflare_mismatch_clears_when_fixed():
@@ -211,7 +211,7 @@ def test_each_nextdns_profile_gets_its_own_service(tmp_path, monkeypatch, capsys
     assert set(saved) == {"Home", "Home-KIDS"}
 
 
-def test_mom_site_is_public_ip_only(tmp_path, monkeypatch, capsys):
+def test_mom_site_without_nextdns_gives_public_ip_and_her_record(tmp_path, monkeypatch, capsys):
     site = ii.SITES["nursfly-srv"]
     for k, v in (("CMK_HOST", site["cmk_host"]), ("ROUTER_HOST", site["router_host"]), ("NEXTDNS", False),
                  ("CF_RECORDS", site["cf_records"]), ("CHANGE_HINT", site["change_hint"])):
@@ -219,10 +219,13 @@ def test_mom_site_is_public_ip_only(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(ii, "STATE", str(tmp_path / "s.json"))
     monkeypatch.setattr(ii, "lookup", lambda: {"cloudflare": A, "icanhazip": A})
     monkeypatch.setattr(ii, "router_wan", lambda: None)
+    monkeypatch.setattr(ii, "dns_a", lambda name: ([A], None))
+    monkeypatch.setattr(ii, "LINE_IP", f"{site['line']} IP")
     ii.main()
     out = capsys.readouterr().out.splitlines()
     assert out[0] == "<<<<isp-mom>>>>" and out[2] == f'0 "Public IP" - {A} (first seen ' + out[2].split("(first seen ")[1]
-    assert out[3:] == ["<<<<>>>>", "<<<local:sep(0)>>>"]
+    assert out[3] == f'0 "Cloudflare router2.home.elikesbikes.com" - router2.home.elikesbikes.com -> {A}, mom\'s line IP'
+    assert out[4:] == ["<<<<>>>>", "<<<local:sep(0)>>>"]
     state, text, _, _ = ii.judge({"cloudflare": B, "icanhazip": B}, {"ip": A, "since": NOW}, NOW)
     assert state == 1 and "mom's house" in text
 
@@ -242,3 +245,16 @@ def test_mom_site_nextdns_uses_its_own_field_and_wording(monkeypatch):
     assert state == 0 and text == f"profile Mom is linked to {A}, mom's line IP"
     state, text, _ = ii.judge_nextdns(A, ("k", "Mom"), None, NOW, _fetch(B))
     assert state == 2 and f"but mom's line is {A}" in text
+
+
+def test_mom_site_record_names_its_own_updater(monkeypatch):
+    site = ii.SITES["nursfly-srv"]
+    assert site["cf_records"] == ("router2.home.elikesbikes.com",)
+    monkeypatch.setattr(ii, "LINE", site["line"])
+    monkeypatch.setattr(ii, "LINE_IP", f"{site['line']} IP")
+    monkeypatch.setattr(ii, "UPDATER", site["updater"])
+    assert ii.judge_record("r", A, ([A], None), None, NOW)[1] == f"r -> {A}, mom's line IP"
+    state, text, since = ii.judge_record("r", A, ([B], None), None, NOW)
+    assert state == 1 and "cf-ddns on nursfly-srv should fix it" in text
+    state, text, _ = ii.judge_record("r", A, ([B], None), since, NOW + 901)
+    assert state == 2 and "check cf-ddns on nursfly-srv (user service cf-ddns)" in text

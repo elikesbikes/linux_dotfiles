@@ -7,6 +7,14 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.34.0] - 2026-12-03
+
+### Added
+- `scripts/ddns/cf-ddns` v1.0.0 (+ `cf-ddns-start`, user service, 7 tests): keeps a Cloudflare A record at the
+  line's public IP, writes only when two services agree on one global IPv4. First use: router2.home.elikesbikes.com
+  from nursfly-srv (mom's house). Replaces ddclient there, which wrote 1.0.1.1 on its first run (cause not known).
+- `scripts/checkmk-local/isp_ip` v1.7.0: Cloudflare comparison for mom's line; texts name each line's updater. 30 tests.
+
 ## [v1.33.0] - 2026-12-03
 
 ### Added

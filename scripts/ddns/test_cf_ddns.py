@@ -30,7 +30,7 @@ def test_disagreement_or_missing_answer_writes_nothing():
 
 
 def test_cloudflare_and_private_addresses_are_refused():
-    for bad in ("1.0.1.1", "1.1.1.1", "192.168.5.196", "100.69.120.57", "127.0.0.1"):
+    for bad in ("1.1.1.1", "1.0.0.1", "192.168.5.196", "100.69.120.57", "127.0.0.1"):
         ip, reason = cd.decide({"cloudflare": bad, "icanhazip": bad})
         assert ip is None and "not a public home IP" in reason
 
@@ -82,7 +82,8 @@ def test_round_refuses_bad_ip_without_touching_cloudflare(monkeypatch):
     monkeypatch.setattr(cd, "log", lambda *a, **k: None)
     fake = _Fake(PUB)
     cf = cd.Cloudflare("t", "example.com", "r.example.com", opener=fake)
-    assert "not a public home IP" in cd.round_once(cf, {"cloudflare": "1.0.1.1", "icanhazip": "1.0.1.1"})
+    assert "not a public home IP" in cd.round_once(cf, {"cloudflare": "1.1.1.1", "icanhazip": "1.1.1.1"})
+    assert "disagree" in cd.round_once(cf, {"cloudflare": PUB, "icanhazip": "1.0.1.1"})   # the 2026-12-03 value
     assert fake.patched is None
 
 

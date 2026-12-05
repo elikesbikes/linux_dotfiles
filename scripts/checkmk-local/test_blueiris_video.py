@@ -149,3 +149,34 @@ def test_main_reuses_a_fresh_ok_result_and_reports_missing_login(tmp_path, monke
     bv.main(); assert '0 "Blue Iris Video" - saved ok' in capsys.readouterr().out
     res.write_text(json.dumps({"at": time.time() - 10, "state": 2, "text": "saved bad", "metrics": {}}))
     bv.main(); assert '3 "Blue Iris Video" - no Blue Iris login in RAM' in capsys.readouterr().out
+
+
+def _load_as(monkeypatch, host):
+    """Load the script again as if it ran on `host` (SITES is read at import time)."""
+    monkeypatch.setattr("socket.gethostname", lambda: host)
+    monkeypatch.delenv("BLUEIRIS_URL", raising=False)
+    ldr = importlib.machinery.SourceFileLoader("blueiris_video_" + host.replace("-", "_").replace(".", "_"),
+                                               str(HERE / "blueiris_video"))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(ldr.name, ldr))
+    ldr.exec_module(mod)
+    return mod
+
+
+@pytest.mark.parametrize("host,url,cmk", [
+    ("hailmary", "http://192.168.5.43:81", "nvr-prod-2"),
+    ("hailmary.home.elikesbikes.com", "http://192.168.5.43:81", "nvr-prod-2"),
+    ("nursfly-srv", "http://192.168.5.8:81", "nursfly-nvr"),
+    ("tars", "http://192.168.5.43:81", "nvr-prod-2"),   # anywhere else: home's NVR, as before v1.1.0
+])
+def test_site_picked_by_host_name(monkeypatch, host, url, cmk):
+    mod = _load_as(monkeypatch, host)
+    assert (mod.BASE, mod.CMK_HOST) == (url, cmk)
+    assert mod.render(0, "ok", {}).startswith(f"<<<<{cmk}>>>>")
+
+
+def test_missing_login_text_names_this_host(tmp_path, monkeypatch, capsys):
+    mod = _load_as(monkeypatch, "nursfly-srv")
+    monkeypatch.setattr(mod, "RESULT", str(tmp_path / "r.json")); monkeypatch.setattr(mod, "CRED", str(tmp_path / "x"))
+    mod.main()
+    out = capsys.readouterr().out
+    assert "<<<<nursfly-nvr>>>>" in out and "on nursfly-srv run" in out and out.split("\n")[2].startswith("3 ")

@@ -7,6 +7,17 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.36.0] - 2026-12-05
+
+### Added
+- `scripts/checkmk-local/blueiris_video` v1.1.0: also watches mom's Blue Iris. `SITES`, picked by host name, sets the
+  NVR: hailmary -> nvr-prod-2 (as before), nursfly-srv -> nursfly-nvr (`192.168.5.8:81`, on her network; nothing on her
+  PC changes). 5 new tests (20 in all).
+- `scripts/checkmk-local/blueiris-monitor-cache` v1.1.0: one Proton Pass item per NVR, by host name (nursfly-srv reads
+  `blueiris - monitor user mom`).
+- `scripts/checkmk-local/windows/blueiris.ps1` v1.0.0: the Windows service check (`Blue Iris`) now kept in the repo; it
+  was only on nvr-prod-2. Installed on nursfly-nvr 2026-12-05, live in CheckMK.
+
 ## [v1.35.0] - 2026-12-05
 
 ### Added

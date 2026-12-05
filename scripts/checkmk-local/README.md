@@ -1,6 +1,6 @@
 ---
-revision: 18
-updated: 2026-12-03
+revision: 19
+updated: 2026-12-05
 ---
 
 # CheckMK local checks
@@ -15,7 +15,8 @@ Small scripts that add services to CheckMK through a host's agent. Each prints l
 | `gitlab_runner` | endurance | `GitLab runner` | agent `local/` folder |
 | `honcho_queue` | endurance | `Honcho API` | agent `local/` folder |
 | `ollama_reachable` | endurance | Ollama | agent `local/` folder |
-| `blueiris_video` (+ `blueiris-monitor-cache`, `.service`) | hailmary | `Blue Iris Video` on nvr-prod-2 | agent `local/` folder (root-owned copy) |
+| `blueiris_video` (+ `blueiris-monitor-cache`, `.service`) | hailmary; nursfly-srv | `Blue Iris Video` on nvr-prod-2 (from hailmary) and nursfly-nvr (from nursfly-srv) | agent `local/` folder (root-owned copy) |
+| `windows/blueiris.ps1` | nvr-prod-2, nursfly-nvr (Windows) | `Blue Iris` (service, CPU, memory) | Windows agent `C:\ProgramData\checkmk\agent\local\` |
 | `ha_zigbee` (+ `homeassistant-monitor-cache`, `.service`) | hailmary | `Zigbee` + `Zigbee <device>` on home-assistant | agent `local/` folder (root-owned copy) |
 | `isp_ip` (+ `nextdns-monitor-cache`, `.service`) | hailmary; nursfly-srv | hailmary: `Public IP`, `NextDNS linked IP <profile>` (one per profile), `Cloudflare router.elikesbikes.com` on isp-home. nursfly-srv: `Public IP`, `NextDNS linked IP <profile>`, `Cloudflare router2.home.elikesbikes.com` on isp-mom | agent `local/` folder (root-owned copy) |
 
@@ -67,7 +68,21 @@ IP in `tailscale-hosts.conf` and copy the file to the agent folder again (second
 **Tests:** `python -m pytest -q scripts/checkmk-local/test_tailscale_peers.py` (17 tests, pytest only; clean with
 `-W error`). v1.2.0 run by hand on tars 2026-12-03: all 9 recorded IPs match; a changed IP is only tested with fixtures.
 
-## `blueiris_video`: can a viewer get video out of Blue Iris? (v1.0.0)
+## `blueiris_video`: can a viewer get video out of Blue Iris? (v1.1.0)
+
+**Mom's NVR (v1.1.0, owner 2026-12-05: monitor her Blue Iris the same way as home).** The same file runs on
+**nursfly-srv** (VM at her house) and writes **Blue Iris Video** for the CheckMK host `nursfly-nvr`, signing in to
+`http://192.168.5.8:81` over her LAN (no Tailscale port, no firewall change on her PC). `SITES` at the top of the file
+picks the NVR by host name; any host not listed watches nvr-prod-2 as before. Her login is a separate Blue Iris user
+`monitor` on her NVR and a separate Proton Pass item, **`blueiris - monitor user mom`** (HOMELAB; `blueiris-monitor-cache`
+v1.1.0 picks the item by host name). Install on nursfly-srv: update its dotfiles checkout (not deployed by the
+pipeline), then the same two commands as below (`sudo` is passwordless there), then discovery on `nursfly-nvr`.
+
+**The service check on the NVRs (`windows/blueiris.ps1`, v1.0.0).** Runs on each Windows NVR from the agent's local
+folder and gives **Blue Iris**: CRIT when the service is missing or stopped, WARN/CRIT at 85/95 % whole-machine CPU;
+metrics Blue Iris CPU (% of one core), memory, machine CPU. Install: copy it to
+`C:\ProgramData\checkmk\agent\local\` (the agent picks it up, no restart), then discovery on the host. On nursfly-nvr
+since 2026-12-05 (OK: 23 % of one core, 443 MB); on nvr-prod-2 since 2026-12-01 (only its first comment line differs).
 
 On 2026-12-01 Blue Iris on nvr-prod-2 was up (service running, web page answering) but showed no video from any
 camera until the service was restarted (adastra#165). The check on the NVR itself (`blueiris.ps1`) only sees the
@@ -111,7 +126,7 @@ sudo install -o root -g root -m 755 ~/devops/github/linux_dotfiles/scripts/check
 Then in CheckMK: service discovery on `nvr-prod-2`, accept **Blue Iris Video**, activate. Try it by hand without
 root: `BLUEIRIS_RESULT=/dev/shm/bi-test.json ./blueiris_video` (it only prints).
 
-**Tests:** `python -m pytest -q scripts/checkmk-local/test_blueiris_video.py` (15 tests, pytest only; the sign-in,
+**Tests:** `python -m pytest -q scripts/checkmk-local/test_blueiris_video.py` (20 tests since v1.1.0, 5 for `SITES`; not clean with `-W error`: the fake-server tests leave sockets open, linux_dotfiles issue; pytest only; the sign-in,
 picture and video steps run against a small fake server). Tested by hand on 2026-12-01 against the real Blue Iris
 (6.1.1.1): 10 cameras OK in 1.7 s; wrong password and wrong port give CRIT. **Not tested:** a real "no video" fault
 (the 2026-12-01 error was not captured, so it is not proven that this check would have caught it), and whether a
@@ -263,3 +278,4 @@ router) is not covered yet.
 | 16 | 2026-12-03 17:32 | `isp_ip` v1.5.1: isp-mom runs on **nursfly-srv** (new VM at mom's), not on the Proxmox host (owner rule). `tailscale-hosts.conf`: + nursfly-srv. |
 | 17 | 2026-12-03 17:40 | `isp_ip` v1.6.0 + `nextdns-monitor-cache` v1.1.0: NextDNS comparison for mom's line (field `profile-mom`), wording per line. |
 | 18 | 2026-12-03 18:01 | `isp_ip` v1.7.0: Cloudflare comparison for mom's line (`router2.home.elikesbikes.com`, updated by cf-ddns on nursfly-srv); texts name each line's updater. |
+| 19 | 2026-12-05 | `blueiris_video` v1.1.0 + `blueiris-monitor-cache` v1.1.0: mom's NVR (nursfly-nvr, from nursfly-srv), per-host `SITES` and Proton item; `windows/blueiris.ps1` v1.0.0 added to the repo and installed on nursfly-nvr (owner: monitor mom's Blue Iris the same way). |

@@ -1,28 +1,38 @@
 #!/usr/bin/env python3
-"""CheckMK local check: can a viewer really get video out of Blue Iris?  (v1.0.0, 2026-12-01)
+"""CheckMK local check: can a viewer really get video out of Blue Iris?  (v1.1.0, 2026-12-05)
 
 Why: on 2026-12-01 Blue Iris on nvr-prod-2 was "up" (service running, web page answering) but showed no video from any
 camera until the service was restarted (adastra#165). The service check on the NVR itself (blueiris.ps1) cannot see
 that. This check does what a person does: sign in, read the camera list, pull a picture from every camera and a few
 frames of live video from one of them.
 
-Runs on hailmary from the agent's local folder (install: README.md) and writes the service "Blue Iris Video" for the
-CheckMK host nvr-prod-2 as piggyback data. The real probe runs at most every PROBE_EVERY seconds (and on every run
+Runs from the agent's local folder (install: README.md) on a machine next to the NVR and writes the service
+"Blue Iris Video" for the NVR's CheckMK host as piggyback data. v1.1.0: SITES, picked by the short host name, sets the
+NVR: hailmary -> nvr-prod-2 (home), nursfly-srv -> nursfly-nvr (mom's house, on her network, so nothing on her PC or
+its firewall changes). The real probe runs at most every PROBE_EVERY seconds (and on every run
 while the last result was not OK); between probes the saved result is printed again, so the agent stays fast.
 
-Login: Blue Iris user "monitor" (not an administrator), Proton Pass item "blueiris - monitor user". The agent runs as
+Login: Blue Iris user "monitor" (not an administrator), Proton Pass item per NVR (blueiris-monitor-cache picks it by
+host name: "blueiris - monitor user" at home, "blueiris - monitor user mom" at mom's). The agent runs as
 root and cannot open Proton Pass, so the user service blueiris-monitor-cache puts the login in RAM (CRED, /dev/shm,
 never on disk). No login in RAM -> UNKNOWN with the command that fixes it.
 """
 import hashlib
 import json
 import os
+import socket
 import sys
 import time
 import urllib.request
 
-BASE = os.environ.get("BLUEIRIS_URL", "http://192.168.5.43:81")
-CMK_HOST = "nvr-prod-2"
+HOSTNAME = socket.gethostname().split(".")[0]
+SITES = {   # machine running the check -> the NVR it watches (default: hailmary's)
+    "hailmary": {"url": "http://192.168.5.43:81", "cmk_host": "nvr-prod-2"},
+    "nursfly-srv": {"url": "http://192.168.5.8:81", "cmk_host": "nursfly-nvr"},
+}
+SITE = SITES.get(HOSTNAME, SITES["hailmary"])
+BASE = os.environ.get("BLUEIRIS_URL", SITE["url"])
+CMK_HOST = SITE["cmk_host"]
 SERVICE = '"Blue Iris Video"'
 CRED = os.environ.get("BLUEIRIS_CRED", "/dev/shm/blueiris-monitor/cred")
 RESULT = os.environ.get("BLUEIRIS_RESULT", "/var/lib/check_mk_agent/cache/blueiris_video.json")
@@ -150,7 +160,7 @@ def main():
         pass
     cred = read_cred(CRED)
     if not cred:
-        print(render(3, "no Blue Iris login in RAM; on hailmary run: systemctl --user start blueiris-monitor-cache "
+        print(render(3, f"no Blue Iris login in RAM; on {HOSTNAME} run: systemctl --user start blueiris-monitor-cache "
                         "(as ecloaiza), see scripts/checkmk-local/README.md", {}))
         return 0
     state, text, metrics = probe(cred[0], cred[1], now)

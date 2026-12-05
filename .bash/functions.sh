@@ -1374,12 +1374,14 @@ gpull_tutorials() {
 # Usage:
 #   gacp_tutorials_wcopy <project> "Commit message" [host]
 #
-#   host: hailmary | rocky | endurance   (omit to push only)
+#   host: hailmary | rocky | endurance | nursfly-srv   (omit to push only)
 #   rocky: dev deploy (deploy:rocky, added 2026-10-26); per-host differences go in docker-compose.rocky.yml.
 #   hailmary: the usual prod deploy.
 #   endurance: since 2026-10-05, only for hermes, honcho, open-webui and restic (restic added 2026-10-09). Plays the
 #   deploy:endurance job (runner "endurance-shell" on endurance; see
 #   tutorials/scripts/deploy-endurance.sh). Typing "endurance" is the approval.
+#   nursfly-srv: mom's site VM (2026-12-05), only socket-proxy and authelia. Plays deploy:nursfly-srv (runner
+#   "nursfly-srv-shell" on nursfly-srv; see tutorials/scripts/deploy-nursfly-srv.sh).
 #   ranger0/docker-prod-1/ranger1 are retired (Project Exodus, 2026-07).
 #
 # Examples:
@@ -1419,6 +1421,14 @@ gacp_tutorials_wcopy() {
     case " hermes honcho open-webui restic " in
       *" ${PROJECT_NAME} "*) ;;
       *) echo "ERROR: '${PROJECT_NAME}' cannot be deployed to endurance (allowed: hermes honcho open-webui restic)"; return 1 ;;
+    esac
+  fi
+
+  # nursfly-srv accepts only these projects (same list as scripts/deploy-nursfly-srv.sh); refuse BEFORE pushing.
+  if [[ "${DEPLOY_HOST}" == "nursfly-srv" ]]; then
+    case " socket-proxy authelia " in
+      *" ${PROJECT_NAME} "*) ;;
+      *) echo "ERROR: '${PROJECT_NAME}' cannot be deployed to nursfly-srv (allowed: socket-proxy authelia)"; return 1 ;;
     esac
   fi
 
@@ -1500,9 +1510,10 @@ _gitlab_deploy_tutorials() {
     hailmary) JOB_NAMES=("deploy:hailmary") ;;
     rocky)    JOB_NAMES=("deploy:rocky") ;;
     endurance) JOB_NAMES=("deploy:endurance") ;;
+    nursfly-srv) JOB_NAMES=("deploy:nursfly-srv") ;;
     all)      JOB_NAMES=("deploy:hailmary") ;;
     *)
-      echo "ERROR: Unknown host '${HOST}'. Use hailmary, rocky or endurance (ranger0/docker-prod-1/ranger1 retired)"
+      echo "ERROR: Unknown host '${HOST}'. Use hailmary, rocky, endurance or nursfly-srv (ranger0/docker-prod-1/ranger1 retired)"
       return 1
       ;;
   esac

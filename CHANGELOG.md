@@ -7,6 +7,13 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.35.0] - 2026-12-05
+
+### Added
+- `gacp_tutorials_wcopy <project> "msg" nursfly-srv`: deploys to mom's site VM through the new `deploy:nursfly-srv`
+  job (runner `nursfly-srv-shell`). Only `socket-proxy` and `authelia` are accepted; anything else is refused before
+  the push, like endurance.
+
 ## [v1.34.1] - 2026-12-05
 
 ### Fixed

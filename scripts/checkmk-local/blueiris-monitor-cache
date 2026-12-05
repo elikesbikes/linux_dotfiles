@@ -1,17 +1,14 @@
 #!/bin/bash
-# Put the Blue Iris monitoring login in RAM for the CheckMK local check blueiris_video (v1.1.0, 2026-12-05).
+# Put the Blue Iris monitoring login in RAM for the CheckMK local check blueiris_video (v1.1.1, 2026-12-05).
 # Reads the Proton Pass item of this host's NVR (vault HOMELAB) with the standard loader (pass-secrets.sh: this
 # host's own PAT from the TPM, one login, logged to syslog) and writes user + password to /dev/shm (RAM only, gone at
 # reboot, never on disk). Run by the user service blueiris-monitor-cache.service at boot; run it by hand after the
 # password changes:  systemctl --user restart blueiris-monitor-cache
-# v1.1.0: one item per NVR, picked by host name (must match SITES in blueiris_video): nursfly-srv (mom's house,
-# nursfly-nvr) reads "blueiris - monitor user mom", every other host "blueiris - monitor user" (nvr-prod-2).
+# v1.1.1: both NVRs (nvr-prod-2 from hailmary, nursfly-nvr from nursfly-srv) have a "monitor" user with the same
+# password (owner choice 2026-12-05), so every host reads the one item "blueiris - monitor user".
 set -u
 DIR=/dev/shm/blueiris-monitor
-case "$(hostname -s)" in
-    nursfly-srv) ITEM="blueiris - monitor user mom" ;;
-    *) ITEM="blueiris - monitor user" ;;
-esac
+ITEM="blueiris - monitor user"
 # shellcheck source=/dev/null
 source "$HOME/scripts/proton-pass/pass-secrets.sh"
 if ! pp_load blueiris-monitor "CheckMK check blueiris_video: login into RAM" \

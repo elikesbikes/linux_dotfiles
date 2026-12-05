@@ -7,6 +7,13 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.36.1] - 2026-12-05
+
+### Changed
+- `scripts/checkmk-local/blueiris-monitor-cache` v1.1.1: back to one Proton Pass item, `blueiris - monitor user`, on
+  every host: mom's NVR gets a `monitor` user with the same password as home's (owner choice), so a second item would
+  only be a copy. The `... mom` item from v1.36.0 was never created.
+
 ## [v1.36.0] - 2026-12-05
 
 ### Added

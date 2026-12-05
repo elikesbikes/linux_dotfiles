@@ -12,8 +12,8 @@ NVR: hailmary -> nvr-prod-2 (home), nursfly-srv -> nursfly-nvr (mom's house, on 
 its firewall changes). The real probe runs at most every PROBE_EVERY seconds (and on every run
 while the last result was not OK); between probes the saved result is printed again, so the agent stays fast.
 
-Login: Blue Iris user "monitor" (not an administrator), Proton Pass item per NVR (blueiris-monitor-cache picks it by
-host name: "blueiris - monitor user" at home, "blueiris - monitor user mom" at mom's). The agent runs as
+Login: Blue Iris user "monitor" (not an administrator) on each NVR, same password on both (owner choice 2026-12-05),
+Proton Pass item "blueiris - monitor user". The agent runs as
 root and cannot open Proton Pass, so the user service blueiris-monitor-cache puts the login in RAM (CRED, /dev/shm,
 never on disk). No login in RAM -> UNKNOWN with the command that fixes it.
 """

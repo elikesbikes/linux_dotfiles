@@ -1,5 +1,5 @@
 ---
-revision: 19
+revision: 20
 updated: 2026-12-05
 ---
 
@@ -73,9 +73,10 @@ IP in `tailscale-hosts.conf` and copy the file to the agent folder again (second
 **Mom's NVR (v1.1.0, owner 2026-12-05: monitor her Blue Iris the same way as home).** The same file runs on
 **nursfly-srv** (VM at her house) and writes **Blue Iris Video** for the CheckMK host `nursfly-nvr`, signing in to
 `http://192.168.5.8:81` over her LAN (no Tailscale port, no firewall change on her PC). `SITES` at the top of the file
-picks the NVR by host name; any host not listed watches nvr-prod-2 as before. Her login is a separate Blue Iris user
-`monitor` on her NVR and a separate Proton Pass item, **`blueiris - monitor user mom`** (HOMELAB; `blueiris-monitor-cache`
-v1.1.0 picks the item by host name). Install on nursfly-srv: update its dotfiles checkout (not deployed by the
+picks the NVR by host name; any host not listed watches nvr-prod-2 as before. Her NVR gets its own Blue Iris user
+`monitor` (not an administrator) with **the same password as home's** (owner choice 2026-12-05), so both hosts read the
+one Proton Pass item `blueiris - monitor user` (`blueiris-monitor-cache` v1.1.1). A password change must be made on
+both NVRs. Install on nursfly-srv: update its dotfiles checkout (not deployed by the
 pipeline), then the same two commands as below (`sudo` is passwordless there), then discovery on `nursfly-nvr`.
 
 **The service check on the NVRs (`windows/blueiris.ps1`, v1.0.0).** Runs on each Windows NVR from the agent's local
@@ -279,3 +280,4 @@ router) is not covered yet.
 | 17 | 2026-12-03 17:40 | `isp_ip` v1.6.0 + `nextdns-monitor-cache` v1.1.0: NextDNS comparison for mom's line (field `profile-mom`), wording per line. |
 | 18 | 2026-12-03 18:01 | `isp_ip` v1.7.0: Cloudflare comparison for mom's line (`router2.home.elikesbikes.com`, updated by cf-ddns on nursfly-srv); texts name each line's updater. |
 | 19 | 2026-12-05 | `blueiris_video` v1.1.0 + `blueiris-monitor-cache` v1.1.0: mom's NVR (nursfly-nvr, from nursfly-srv), per-host `SITES` and Proton item; `windows/blueiris.ps1` v1.0.0 added to the repo and installed on nursfly-nvr (owner: monitor mom's Blue Iris the same way). |
+| 20 | 2026-12-05 | `blueiris-monitor-cache` v1.1.1: one Proton item for both NVRs (same `monitor` password on both, owner choice); no `... mom` item. |

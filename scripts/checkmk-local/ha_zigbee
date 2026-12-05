@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CheckMK local check: is every Zigbee device in Home Assistant still talking?  (v1.0.0, 2026-12-02)
+"""CheckMK local check: is every Zigbee device in Home Assistant still talking?  (v1.0.1, 2026-12-05)
 
 Why: the owner asked for an alert when a Zigbee device goes offline (2026-12-02). Home Assistant's Zigbee
 integration (ZHA) already decides that: a device it has not heard from for 2 h (plugged in) or about 6 h (battery)
@@ -31,10 +31,14 @@ TIMEOUT = 10  # seconds
 
 # One line per ZHA device: name <TAB> entities that exist <TAB> of those, unavailable. Disabled entities have no state
 # and are not counted (expand() only returns entities that exist), so a disabled one cannot hide an offline device.
+# A sub-device (HA 2026.12: each outlet of a multi-outlet plug, own name only "Left"/"Right") gets its parent's name in
+# front, as the HA UI shows it, so two dual plugs cannot give the same service name (v1.0.1, linux_dotfiles#45).
 TEMPLATE = """{%- set zha = integration_entities('zha') -%}
 {%- for d in zha | map('device_id') | reject('none') | unique | list -%}
 {%- set live = expand(device_entities(d) | select('in', zha) | list) -%}
-{{ device_attr(d, 'name_by_user') or device_attr(d, 'name') }}\t{{ live | count }}\t\
+{%- set own = device_attr(d, 'name_by_user') or device_attr(d, 'name') -%}
+{%- set p = device_attr(d, 'parent_device_id') -%}
+{{ ((device_attr(p, 'name_by_user') or device_attr(p, 'name')) ~ ' ' ~ own) if p else own }}\t{{ live | count }}\t\
 {{ live | selectattr('state', 'eq', 'unavailable') | list | count }}
 {% endfor -%}"""
 

@@ -7,6 +7,13 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.34.1] - 2026-12-05
+
+### Fixed
+- `scripts/checkmk-local/ha_zigbee` v1.0.1: Home Assistant 2026.12 sub-devices (each outlet of a dual plug, named only
+  "Left"/"Right") now get the parent device's name in front, so CheckMK no longer offers `Zigbee Left`/`Zigbee Right`
+  and two dual plugs cannot collide (linux_dotfiles#45). 13 tests.
+
 ## [v1.34.0] - 2026-12-03
 
 ### Added

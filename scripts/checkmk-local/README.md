@@ -117,7 +117,7 @@ picture and video steps run against a small fake server). Tested by hand on 2026
 (the 2026-12-01 error was not captured, so it is not proven that this check would have caught it), and whether a
 camera that reconnects for a few seconds makes the service flap.
 
-## `ha_zigbee`: is every Zigbee device still talking? (v1.0.0)
+## `ha_zigbee`: is every Zigbee device still talking? (v1.0.1)
 
 Owner, 2026-12-02: "add in checkmk monitoring for my zigbee devices when they go offline". Home Assistant's Zigbee
 integration (ZHA) already decides when a device is gone: after 2 hours without contact for a plugged-in device and
@@ -128,7 +128,7 @@ sets every entity of that device to `unavailable`. This check asks Home Assistan
 
 | Service | State | When |
 |---|---|---|
-| `Zigbee <device>` (one per device, named as in HA) | CRIT | every entity of the device is unavailable |
+| `Zigbee <device>` (one per device, named as in HA; a sub-device such as one outlet of a dual plug gets the parent's name in front, e.g. `Zigbee thirdreality-office-multiple Left`) | CRIT | every entity of the device is unavailable |
 | | OK | otherwise; the text says when some (not all) entities are unavailable |
 | `Zigbee` (summary) | OK | text: how many devices and which are offline (no second alert for them). Metrics `devices`, `offline` |
 | | CRIT | Home Assistant does not answer, refuses the token, or lists no Zigbee devices |
@@ -163,11 +163,13 @@ sudo install -m 755 ha_zigbee /usr/lib/check_mk_agent/local/
 Then in CheckMK: service discovery on `home-assistant`, accept the `Zigbee` services, activate. Try it by hand without
 root: `HA_ZIGBEE_RESULT=/dev/shm/hz-test.json ./ha_zigbee` (it only prints).
 
-**Tests:** `python -m pytest -q scripts/checkmk-local/test_ha_zigbee.py` (11 tests, pytest only; the HA call runs
+**Tests:** `python -m pytest -q scripts/checkmk-local/test_ha_zigbee.py` (13 tests, pytest only; the HA call runs
 against a small fake server; clean with `-W error`). Tested by hand on 2026-12-02 from tars against the real Home
 Assistant (with a different token): 60 devices, 0 offline; no token gives UNKNOWN, HA down gives one CRIT with the
 device services repeated. Live on hailmary since 2026-12-02 20:56: 62 services on `home-assistant`, all OK. **Not tested:** a real
 device going offline (none was offline).
+
+**v1.0.1 (2026-12-05, linux_dotfiles#45):** Home Assistant 2026.12 lists each outlet of a multi-outlet plug as its own sub-device, named only `Left`/`Right`, so discovery offered `Zigbee Left` and `Zigbee Right`. The check now puts the parent device's name in front (as the HA UI does). Tested: 13 unit tests, and by hand from tars against the real HA (64 devices; the office dual plug's outlets came out as `Zigbee thirdreality-office-multiple Left`/`Right`). Not tested: nothing else changed.
 
 ## `isp_ip`: the home internet line's public IP (v1.7.0)
 

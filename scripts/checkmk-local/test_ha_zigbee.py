@@ -19,6 +19,16 @@ def test_parse_skips_junk_lines():
     assert hz.parse(text) == [("sonoff-studio-button", 5, 0), ("thirdreality-kidsbath-motion", 6, 6)]
 
 
+def test_template_puts_parent_name_in_front_of_sub_devices():
+    # HA 2026.12 sub-devices (outlets of a dual plug) are named only "Left"/"Right"; the parent's name goes in front.
+    assert "device_attr(d, 'parent_device_id')" in hz.TEMPLATE
+    assert "~ ' ' ~ own) if p else own" in hz.TEMPLATE
+
+
+def test_parse_keeps_spaces_in_sub_device_names():
+    assert hz.parse("thirdreality-office-multiple Left\t11\t0\n") == [("thirdreality-office-multiple Left", 11, 0)]
+
+
 def test_all_online_is_ok():
     (state, text, m), per = hz.judge([("a", 5, 0), ("b", 3, 0)])
     assert state == 0 and text == "2 Zigbee devices, 0 offline" and m == {"devices": 2, "offline": 0}

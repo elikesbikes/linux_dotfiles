@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""CheckMK local check: is the OpenLDAP read-only replica running and connected to its provider?  (v1.0.0, 2026-12-05)
+
+Runs from the agent's local folder on nursfly-srv (mom's site) and writes the service "OpenLDAP replica".
+The replica (container `openldap`, ~/devops/docker/openldap) is a syncrepl consumer in refreshAndPersist mode, so while
+replication works it keeps one TCP connection open to the home provider ldaps://ldap.home.elikesbikes.com:636. No secret
+is needed: the agent runs as root and reads the container's state, its TCP table and its database with slapcat.
+
+  OK    container running and a connection to port 636 is ESTABLISHED
+  WARN  running, connected, but the container restarted (restart count > 0) since it was created
+  CRIT  container missing / not running, or no connection to the provider (replication stopped: the replica serves
+        old data and changes made at home do not arrive)
+
+Metrics: entries (in the replica's directory). The text also shows the newest change the replica holds (contextCSN).
+"""
+import subprocess
+import sys
+
+CONTAINER = "openldap"
+SERVICE = "OpenLDAP replica"
+PROVIDER_PORT = 636
+SUFFIX = "dc=home,dc=elikesbikes,dc=com"
+
+
+def out(state, text, metrics="-"):
+    print(f'{state} "{SERVICE}" {metrics} {text}')
+    sys.exit(0)
+
+
+def docker(*args):
+    return subprocess.run(["docker", *args], capture_output=True, text=True, timeout=20)
+
+
+def established_to_port(tcp_tables, port):
+    """Count ESTABLISHED (st 01) sockets whose remote port is `port` in /proc/net/tcp{,6} text."""
+    n = 0
+    for line in tcp_tables.splitlines():
+        f = line.split()
+        if len(f) < 4 or ":" not in f[2]:
+            continue
+        try:
+            rport = int(f[2].rsplit(":", 1)[1], 16)
+        except ValueError:
+            continue
+        if f[3] == "01" and rport == port:
+            n += 1
+    return n
+
+
+def parse_slapcat(text):
+    """Return (entry count, contextCSN of the suffix entry or '')."""
+    entries, csn, cur = 0, "", ""
+    for line in text.splitlines():
+        if line.startswith("dn: "):
+            entries += 1
+            cur = line[4:].strip().lower()
+        elif line.lower().startswith("contextcsn: ") and cur == SUFFIX:
+            csn = max(csn, line.split(": ", 1)[1].strip())
+    return entries, csn
+
+
+def main():
+    try:
+        st = docker("inspect", "-f", "{{.State.Status}} {{.RestartCount}}", CONTAINER)
+    except Exception as e:  # docker missing or hung
+        out(3, f"cannot ask Docker: {e}")
+    if st.returncode != 0:
+        out(2, f"container {CONTAINER} not found (cd ~/devops/docker/openldap && ./start.sh)")
+    status, restarts = (st.stdout.split() + ["?", "0"])[:2]
+    if status != "running":
+        out(2, f"container {CONTAINER} is {status} (cd ~/devops/docker/openldap && ./start.sh)")
+    tcp = docker("exec", CONTAINER, "cat", "/proc/net/tcp", "/proc/net/tcp6")
+    conns = established_to_port(tcp.stdout, PROVIDER_PORT)
+    sc = docker("exec", CONTAINER, "slapcat", "-n1", "-o", "ldif_wrap=no")
+    entries, csn = parse_slapcat(sc.stdout) if sc.returncode == 0 else (0, "")
+    newest = f"{csn[0:4]}-{csn[4:6]}-{csn[6:8]} {csn[8:10]}:{csn[10:12]} UTC" if len(csn) >= 12 else "unknown"
+    metrics = f"entries={entries}"
+    if conns == 0:
+        out(2, f"NOT connected to the provider (no connection to port {PROVIDER_PORT}): replication stopped, "
+               f"serving data as of {newest}; {entries} entries. See docker logs {CONTAINER}", metrics)
+    text = f"connected to the provider, {entries} entries, newest change {newest}"
+    if restarts not in ("0", "?"):
+        out(1, f"{text}; container restarted {restarts} time(s)", metrics)
+    out(0, text, metrics)
+
+
+if __name__ == "__main__":
+    main()

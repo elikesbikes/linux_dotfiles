@@ -1,5 +1,5 @@
 ---
-revision: 20
+revision: 21
 updated: 2026-12-05
 ---
 
@@ -19,6 +19,7 @@ Small scripts that add services to CheckMK through a host's agent. Each prints l
 | `windows/blueiris.ps1` | nvr-prod-2, nursfly-nvr (Windows) | `Blue Iris` (service, CPU, memory) | Windows agent `C:\ProgramData\checkmk\agent\local\` |
 | `ha_zigbee` (+ `homeassistant-monitor-cache`, `.service`) | hailmary | `Zigbee` + `Zigbee <device>` on home-assistant | agent `local/` folder (root-owned copy) |
 | `isp_ip` (+ `nextdns-monitor-cache`, `.service`) | hailmary; nursfly-srv | hailmary: `Public IP`, `NextDNS linked IP <profile>` (one per profile), `Cloudflare router.elikesbikes.com` on isp-home. nursfly-srv: `Public IP`, `NextDNS linked IP <profile>`, `Cloudflare router2.home.elikesbikes.com` on isp-mom | agent `local/` folder (root-owned copy) |
+| `openldap_replica` | nursfly-srv | `OpenLDAP replica` | agent `local/` folder (root-owned copy) |
 
 ## `tailscale_peers`: Tailscale on every always-up host (v1.2.0)
 
@@ -257,6 +258,26 @@ Run by hand on tars 2026-12-03: both services gave the same IP, which matches th
 router-prod-1b holds the public IP directly). **Not tested:** a real IP change. Mom's site (double NAT behind her ISP
 router) is not covered yet.
 
+## `openldap_replica`: is mom's OpenLDAP replica connected to home? (v1.0.0)
+
+nursfly-srv runs a read-only OpenLDAP replica (container `openldap`, `~/devops/docker/openldap`, 2026-12-05) of the home
+server. It is a syncrepl consumer in refreshAndPersist mode: while replication works it keeps one TCP connection open to
+`ldaps://ldap.home.elikesbikes.com:636`. The check needs no secret: as root it reads the container's state, its TCP
+table (`/proc/net/tcp*` inside the container) and its database with `slapcat`.
+
+| State | When |
+|---|---|
+| OK | container running and a connection to port 636 is ESTABLISHED |
+| WARN | as OK, but Docker restarted the container (restart count > 0) |
+| CRIT | container missing or not running; or running with no connection to the provider (replication stopped: old data is served, changes made at home do not arrive) |
+
+Metric `entries`; the text also gives the newest change the replica holds (its `contextCSN`).
+
+Install (nursfly-srv): `sudo install -o root -g root -m 755 openldap_replica /usr/lib/check_mk_agent/local/`, then a
+discovery (mode `new`) on host `nursfly-srv`. Tests: `test_openldap_replica.py` (parsers, no Docker).
+Tested 2026-12-05: OK live (22 entries); CRIT with the container stopped; CRIT text with the port changed to 637. A real
+loss of the link was not produced (an iptables REJECT in DOCKER-USER did not stop it: Tailscale's forward rules come first).
+
 ## Revision history
 
 | Rev | Date | Change |
@@ -281,3 +302,4 @@ router) is not covered yet.
 | 18 | 2026-12-03 18:01 | `isp_ip` v1.7.0: Cloudflare comparison for mom's line (`router2.home.elikesbikes.com`, updated by cf-ddns on nursfly-srv); texts name each line's updater. |
 | 19 | 2026-12-05 | `blueiris_video` v1.1.0 + `blueiris-monitor-cache` v1.1.0: mom's NVR (nursfly-nvr, from nursfly-srv), per-host `SITES` and Proton item; `windows/blueiris.ps1` v1.0.0 added to the repo and installed on nursfly-nvr (owner: monitor mom's Blue Iris the same way). |
 | 20 | 2026-12-05 | `blueiris-monitor-cache` v1.1.1: one Proton item for both NVRs (same `monitor` password on both, owner choice); no `... mom` item. |
+| 21 | 2026-12-05 | New: `openldap_replica` v1.0.0 on nursfly-srv (OpenLDAP replica phase 4): service `OpenLDAP replica`, CRIT when the container is down or not connected to the home provider. |

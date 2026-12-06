@@ -1,6 +1,6 @@
 ---
-revision: 1
-updated: 2026-12-06 16:30
+revision: 2
+updated: 2026-12-06 15:45
 ---
 
 # omarchy-bar-backup
@@ -47,10 +47,11 @@ The repo copy is the tars bar, so the script exits on any other host (`HOST_ONLY
 
 ## 6. Tested
 
-See the revision history.
+2026-12-06 on tars: `omarchy bar set omarchy.clock lifeExpectancy 91`, then back to 90. Each save was picked up by the path unit and committed and pushed within about 25 s (commits 8e6ea52, 5cc82cd); the watcher stayed active after the file was swapped. A run with no difference logs "no changes". Not tested: dragging the bar, the "other uncommitted changes" branch, a failed push.
 
 ## Revision History
 
 | Rev | Date | Commit | Change |
 |---|---|---|---|
-| 1 | 2026-12-06 16:30 | (this revision) | First version. |
+| 1 | 2026-12-06 15:36 | dab9721 | First version. |
+| 2 | 2026-12-06 15:45 | (this revision) | Test results added. |

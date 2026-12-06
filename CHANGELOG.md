@@ -7,6 +7,13 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.38.0] - 2026-12-06
+
+### Added
+- `scripts/omarchy-bar-backup` v1.0.0: a systemd user path unit on tars watches `~/.config/omarchy/shell.json` and, on
+  a change, copies it to `.config/omarchy/shell.json` and commits it, so every bar change has a history
+  (linux_dotfiles#52; a symlink does not survive omarchy-shell's saves).
+
 ## [v1.37.1] - 2026-12-06
 
 ### Changed

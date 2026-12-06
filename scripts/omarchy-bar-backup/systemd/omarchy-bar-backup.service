@@ -1,0 +1,6 @@
+[Unit]
+Description=Back up the Omarchy bar config (shell.json) to linux_dotfiles
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -lc '"$HOME/scripts/omarchy-bar-backup/omarchy-bar-backup.sh"'

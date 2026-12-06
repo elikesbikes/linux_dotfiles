@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch the Omarchy bar config and back it up to linux_dotfiles when it changes
+
+[Path]
+PathChanged=%h/.config/omarchy/shell.json
+Unit=omarchy-bar-backup.service
+
+[Install]
+WantedBy=default.target

@@ -12,7 +12,7 @@
           "format": "ddd d MMM h:mm AP",
           "formatAlt": "d MMMM 'W'ww yyyy",
           "id": "omarchy.clock",
-          "lifeExpectancy": 91,
+          "lifeExpectancy": 90,
           "verticalFormat": "HH\n—\nmm"
         },
         {

@@ -1,5 +1,6 @@
 {
   "bar": {
+    "background": "none",
     "centerAnchor": "omarchy.clock",
     "layout": {
       "center": [
@@ -7,15 +8,14 @@
           "id": "omarchy.indicators"
         },
         {
-          "id": "omarchy.clock",
+          "birthYear": 1980,
           "format": "ddd d MMM h:mm AP",
           "formatAlt": "d MMMM 'W'ww yyyy",
-          "verticalFormat": "HH\n—\nmm",
-          "birthYear": 1980,
-          "lifeExpectancy": 90
+          "id": "omarchy.clock",
+          "lifeExpectancy": 90,
+          "verticalFormat": "HH\n—\nmm"
         },
         {
-          "id": "omarchy.elsewhen",
           "cities": [
             {
               "name": "Los Angeles",
@@ -37,7 +37,8 @@
               "name": "Tokyo",
               "zone": "Asia/Tokyo"
             }
-          ]
+          ],
+          "id": "omarchy.elsewhen"
         },
         {
           "id": "omarchy.keyboard-layout"
@@ -55,12 +56,14 @@
           "id": "ecloaiza.zone"
         }
       ],
+      "centerBegin": [],
+      "centerEnd": [],
       "left": [
         {
-          "id": "omarchy.workspaces"
+          "id": "omarchy.menu"
         },
         {
-          "id": "omarchy.menu"
+          "id": "omarchy.workspaces"
         }
       ],
       "right": [
@@ -74,11 +77,11 @@
           "id": "akshar.radio-atlas"
         },
         {
+          "aspectRatio": "16:9",
           "id": "ecloaiza.blueiris",
-          "url": "https://security.home.elikesbikes.com",
-          "username": "ecloaiza",
           "refreshSeconds": 5,
-          "aspectRatio": "16:9"
+          "url": "https://security.home.elikesbikes.com",
+          "username": "ecloaiza"
         },
         {
           "id": "slcode777.omagotchi"
@@ -105,25 +108,26 @@
           "id": "io.github.paulpitchford.garmin-insights"
         },
         {
-          "id": "io.github.p145085.uptime-kuma",
-          "baseUrl": "https://uptime.home.elikesbikes.com",
-          "slug": "omarchy"
+          "id": "ecloaiza.tray"
         },
         {
-          "id": "ecloaiza.tray"
+          "baseUrl": "https://uptime.home.elikesbikes.com",
+          "id": "io.github.p145085.uptime-kuma",
+          "slug": "omarchy"
         }
       ],
-      "centerBegin": [],
-      "centerEnd": [],
       "tray": []
     },
-    "position": "top",
-    "transparent": true
+    "position": "top"
   },
   "idle": {
     "lock": 300,
     "screensaver": 150
   },
-  "plugins": [],
+  "plugins": [
+    {
+      "id": "io.voxtype.settings"
+    }
+  ],
   "version": 1
 }

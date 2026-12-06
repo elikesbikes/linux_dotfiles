@@ -7,6 +7,14 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.37.1] - 2026-12-06
+
+### Changed
+- `.config/omarchy/shell.json`: refreshed from the live bar on tars (bar on top, `background: none`, voxtype settings
+  plugin, current widget order). The live file cannot stay a symlink: omarchy-shell saves with `atomicWrites`, which
+  replaces the link with a plain file at the first bar change (tested 2026-12-06, linux_dotfiles#52). So this copy is a
+  snapshot, not a live link.
+
 ## [v1.37.0] - 2026-12-06
 
 ### Added

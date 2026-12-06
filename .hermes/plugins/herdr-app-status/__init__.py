@@ -32,6 +32,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 
 _APP = "hermes"
 _INTERACTIVE = {"cli", "tui"}
@@ -176,7 +177,49 @@ def _approval_answered(**kwargs) -> None:
         _emit("working")
 
 
+# Options of `hermes` that take a value, so the word after them is not a subcommand.
+_VALUE_OPTS = {"-m", "--model", "--provider", "--reasoning", "-t", "--toolsets", "--resume", "-r", "--in",
+               "--skills", "--usage-file", "--cpu-profile", "--continue", "-c", "--profile", "-p"}
+_NOT_CHAT_OPTS = {"-h", "--help", "--version", "-z", "--print-runtime-command", "--run-module"}
+
+
+def _is_chat_launch(argv) -> bool:
+    """True for `hermes` / `hermes chat` with only options: the interactive chat client."""
+    skip = False
+    for arg in argv:
+        if skip:
+            skip = False
+            continue
+        if arg in _NOT_CHAT_OPTS:
+            return False
+        if arg.startswith("-"):
+            skip = arg in _VALUE_OPTS
+            continue
+        return arg == "chat" and "-q" not in argv and "--oneshot" not in argv and "-Q" not in argv
+    return True
+
+
+def _report_launch() -> None:
+    """v1.2.0: say `idle` as soon as the chat client starts. Hermes has no hook for an opened session
+    (the first one fires at the first message, in the gateway), but the client process loads this plugin
+    at launch and owns the terminal, so herdr-app shows Hermes at once instead of "Python"."""
+    try:
+        if os.environ.get("HERMES_GATEWAY_DETACHED") or not os.environ.get("HC_TERMINAL_ID"):
+            return
+        if _client_env() is not None or not (sys.stdin.isatty() and sys.stdout.isatty()):
+            return
+        if not _is_chat_launch(sys.argv[1:]):
+            return
+        if not _state["registered_exit"]:
+            atexit.register(_clear_on_exit)
+            _state["registered_exit"] = True
+        _emit("idle")
+    except Exception:
+        pass  # never break Hermes' start
+
+
 def register(ctx):
+    _report_launch()
     ctx.register_hook("on_session_start", _session_started)
     ctx.register_hook("pre_llm_call", _turn_started)
     ctx.register_hook("on_session_end", _turn_ended)

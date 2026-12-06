@@ -7,6 +7,12 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.37.0] - 2026-12-06
+
+### Added
+- `.hermes/plugins/herdr-app-status` v1.2.0: Hermes shows in herdr-app as soon as it opens (status `idle` at launch),
+  not only from the first message. The chat client writes it when it loads the plugin; other `hermes` commands stay silent.
+
 ## [v1.36.2] - 2026-12-06
 
 ### Fixed

@@ -7,6 +7,14 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.36.2] - 2026-12-06
+
+### Fixed
+- `.hermes/plugins/herdr-app-status` v1.1.0: Hermes shows in herdr-app again on Hermes v0.23 (hermes-config#2). Chats
+  now run in the background gateway, which has no terminal, so `/dev/tty` failed silently and the tab read "Python".
+  The plugin now reads the session's own `HC_TERMINAL_ID` (needs `terminal.client_env_passthrough: [HC_TERMINAL_ID]` in
+  `~/.hermes/config.yaml`), finds that terminal's pty with `hc get`, and writes the status there.
+
 ## [v1.36.1] - 2026-12-05
 
 ### Changed

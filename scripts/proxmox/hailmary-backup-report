@@ -1,0 +1,15 @@
+#!/bin/sh
+# Forced command for hailmary's SSH key (root authorized_keys, "restrict,command=...").
+# hailmary's weekly Proxmox backup report (MCC /run/proxmox-backup-report ->
+# ~/scripts/proxmox/proxmox-backup-ntfy-remote.sh) needs exactly two read-only commands.
+# Anything else is refused and logged. Added 2026-12-07 (adastra#195).
+case "$SSH_ORIGINAL_COMMAND" in
+  "date -d 'today 00:00' +%s")
+    exec date -d 'today 00:00' +%s ;;
+  "pvesh get /cluster/tasks --output-format json")
+    exec pvesh get /cluster/tasks --output-format json ;;
+  *)
+    logger -t hailmary-backup-report -p auth.warning "refused command from ${SSH_CLIENT%% *}: ${SSH_ORIGINAL_COMMAND:-<interactive shell>}"
+    echo "hailmary-backup-report: this key may only run the backup report's two read-only commands" >&2
+    exit 126 ;;
+esac

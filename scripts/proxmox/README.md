@@ -17,6 +17,7 @@ The scripts are designed to be:
 /home/ecloaiza/scripts/proxmox
 ├── proxmox-backup-ntfy.sh
 ├── proxmox-backup-ntfy-remote.sh
+├── hailmary-backup-report      (installed on the Proxmox host, see Remote Execution)
 ├── README.md
 ```
 
@@ -60,16 +61,28 @@ Some scripts support running from a **remote Ubuntu host** via SSH.
 
 Requirements:
 - SSH key-based access to the Proxmox host
-- Root access on the Proxmox node
 - `pvesh` available on the target system
 
-Test SSH access with:
+### hailmary's key is read-only (2026-12-07, adastra#195)
+
+hailmary signs only with its own key. On `proxmox-prod-1` that key is in root's `authorized_keys`
+with `restrict,command="/usr/local/sbin/hailmary-backup-report"`, so it can run only the two commands
+`proxmox-backup-ntfy-remote.sh` needs (`date -d 'today 00:00' +%s` and
+`pvesh get /cluster/tasks --output-format json`). No shell, no forwarding; anything else exits 126 and
+is logged on the Proxmox host (`journalctl -t hailmary-backup-report`).
+
+`hailmary-backup-report` in this directory is the copy of that wrapper. **If you change a remote
+command in the report script, change the wrapper to match and copy it to the Proxmox host**
+(`/usr/local/sbin/hailmary-backup-report`, root, mode 755), or the report fails with exit 126.
+
+Test from hailmary (prints an epoch number):
 
 ```
-ssh -o BatchMode=yes root@proxmox-host
+ssh -o BatchMode=yes root@proxmox-prod-1s "date -d 'today 00:00' +%s"
 ```
 
-If this command succeeds, the remote backup script will work.
+Tested 2026-12-07 from hailmary: both commands work; `id`, a shell, a chained command and a port
+forward are refused. Not yet seen: the Sunday 4 PM scheduled run.
 
 ---
 

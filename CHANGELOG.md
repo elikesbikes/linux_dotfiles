@@ -7,6 +7,14 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.39.1] - 2026-12-07
+
+### Fixed
+- `scripts/proxmox/hailmary-backup-report`: the forced-command wrapper installed on proxmox-prod-1
+  (`/usr/local/sbin/`). hailmary's own SSH key is now accepted by root there, locked to the two read-only
+  commands `proxmox-backup-ntfy-remote.sh` runs; the weekly backup report had failed since October because
+  that key was never accepted. README documents the key, the wrapper and the test (adastra#195).
+
 ## [v1.39.0] - 2026-12-07
 
 ### Added

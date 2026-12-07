@@ -212,6 +212,7 @@ Beyond onboarding, `scripts/` ships standalone homelab tooling. Each directory h
 |-----------------------------------|----------------------------------------------|
 | `scripts/checkmk-local/`          | CheckMK local checks; `tailscale_peers`: one "Tailscale" service per always-up host, from hailmary |
 | `scripts/claude/`                 | `claude-proton`: Claude Code with its OAuth token from Proton, nothing on disk (murph) |
+| `scripts/claude/reviere-data-guard/` | Claude Code hook: asks the owner before a session touches the Reviere journal's data; root-owned install |
 | `scripts/hermes-secrets/`         | Hermes key helper (`secrets.command`): Honcho key from Proton with the host's own PAT, nothing on disk (case) |
 | `scripts/linux/DDNS/`             | Dynamic DNS updater                          |
 | `scripts/linux/firewall-external/`| External firewall rule application           |

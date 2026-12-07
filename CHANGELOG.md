@@ -7,6 +7,15 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.39.0] - 2026-12-07
+
+### Added
+- `scripts/claude/reviere-data-guard` v1.0.0: a Claude Code hook that asks the owner before a session touches the
+  Reviere journal's data (the data folders on any host, storage.json, the storage and photo API, restic restores,
+  the server's container, the journal site in a browser); code and docs stay free. Installed root-owned under
+  `/etc/claude-code` through managed settings by `install.sh`, so a session can't edit it; each ask and approval
+  is logged to syslog and Graylog (linux_dotfiles#53, reviere#44).
+
 ## [v1.38.0] - 2026-12-06
 
 ### Added

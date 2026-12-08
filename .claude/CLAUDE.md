@@ -67,7 +67,7 @@ Standard CI/CD flow for all projects:
 
 Live hosts: **tars** (desktop/sandbox), **rocky** (dev), **hailmary** (prod), **kipp** (macOS/iOS), **endurance** (Hermes agent host, VM on proxmox-prod-1 — back in service 2026-10-02; details in `IT/github/adastra/Homelab/infra/endurance.md`), and **gargantua** (owner's test laptop, 192.168.5.109 — back in service 2026-10-09; details in `IT/github/adastra/Homelab/infra/gargantua.md`).
 
-Retired hostnames: `ranger0`, `ranger1`, `docker-prod-1/2/3`, `case`. A live machine may reuse a retired hostname — do not assume a successful SSH means the original host is still in service. If a doc or skill references a retired host, treat it as stale. (The *old* physical `endurance` is retired; the name now belongs to the new Hermes VM.) (`gargantua`'s old dev role moved to rocky; the name now belongs to the owner's test laptop.)
+Retired hostnames: `ranger0`, `ranger1`, `docker-prod-1/2/3`, `case`, `proxmox-prod-2`/`proxmox-prod-2s`, `proxmox-prod-3`/`proxmox-prod-3i` (unracked 2026-12-08; proxmox-prod-1 is a standalone node). A live machine may reuse a retired hostname — do not assume a successful SSH means the original host is still in service. If a doc or skill references a retired host, treat it as stale. (The *old* physical `endurance` is retired; the name now belongs to the new Hermes VM.) (`gargantua`'s old dev role moved to rocky; the name now belongs to the owner's test laptop.)
 
 ## Network Infrastructure
 

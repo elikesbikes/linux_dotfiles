@@ -1,6 +1,6 @@
 ---
-revision: 2
-updated: 2026-12-07 19:33
+revision: 3
+updated: 2026-12-07 19:35
 ---
 
 # ddns: cf-ddns and nextdns-link-ip, DNS that follows the public IP
@@ -14,7 +14,7 @@ service, not root); the Cloudflare token comes from Proton Pass and stays in the
 
 Home's `router.elikesbikes.com` is still kept by the system ddclient on hailmary (`use=web, web=ipify-ipv4`).
 
-## nextdns-link-ip: NextDNS linked IP (v1.0.0, 2026-12-07)
+## nextdns-link-ip: NextDNS linked IP (v1.0.1, 2026-12-07)
 
 NextDNS matches plain-DNS queries (the routers send DNS to NextDNS's 45.90.x.x servers) to a profile only by the
 profile's **linked IP**. When the ISP changes the line's IP, the profile's blocklists stop applying until the IP is
@@ -79,3 +79,4 @@ A new host needs its record in `RECORDS` in `cf-ddns` and its own `cloudflare - 
 |---|---|---|
 | 1 | 2026-12-03 18:01 | New: `cf-ddns` v1.0.0 for router2.home.elikesbikes.com from nursfly-srv (owner: "own updater" after ddclient wrote 1.0.1.1). |
 | 2 | 2026-12-07 19:33 | New: `nextdns-link-ip` v1.0.0 on hailmary (home profiles) and nursfly-srv (mom's profile) (owner: "go, home and mom", after mom's IP changed and only the CheckMK check noticed). |
+| 3 | 2026-12-07 19:35 | `nextdns-link-ip` v1.0.1: logs through syslog only (every line reached Graylog twice). Tested live: started on hailmary and nursfly-srv, all profiles already linked; one Graylog copy per line. |

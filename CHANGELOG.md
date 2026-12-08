@@ -7,6 +7,12 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.40.1] - 2026-12-07
+
+### Fixed
+- `scripts/ddns/nextdns-link-ip` v1.0.1: each log line reached Graylog twice (stdout and syslog both forwarded);
+  it now logs through syslog only.
+
 ## [v1.40.0] - 2026-12-07
 
 ### Added

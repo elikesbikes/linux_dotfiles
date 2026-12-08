@@ -7,6 +7,15 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.40.0] - 2026-12-07
+
+### Added
+- `scripts/ddns/nextdns-link-ip` v1.0.0 (+ `nextdns-link-ip.service`, 9 tests): keeps each NextDNS profile's linked IP
+  at the line's public IPv4, the NextDNS counterpart of cf-ddns. Runs as a user service on hailmary (home profiles)
+  and nursfly-srv (mom's profile), with the API key already in RAM from `nextdns-monitor-cache`; calls the profile's
+  link-IP address over IPv4 only when the IP changed, then verifies through the API. Before, the CheckMK check
+  `isp_ip` only detected a stale linked IP (it went CRIT at mom's on 2026-12-07); it stays as the safety net.
+
 ## [v1.39.1] - 2026-12-07
 
 ### Fixed

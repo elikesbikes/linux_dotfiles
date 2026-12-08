@@ -223,6 +223,8 @@ compares it with the IP above.
 | UNKNOWN | no key or profile name in RAM, the key is refused, the API cannot be read, or the profile name is not found |
 
 Key and profile name come from the Proton Pass item `nextdns - api key` (HOMELAB): field **API key**, and field
+**Fixed automatically since 2026-12-07:** `scripts/ddns/nextdns-link-ip` (user service on hailmary and nursfly-srv, same key from RAM) re-links each profile when the line's IP changes. This check stays as the safety net: CRIT here means the updater did not manage it (see its log: `journalctl --user -u nextdns-link-ip`).
+
 **profile** with the profile name, or several separated by commas: one service `NextDNS linked IP <profile>` each (since v1.4.0; kept out of this public repository). The user service
 `nextdns-monitor-cache.service` (ecloaiza, once at boot) runs `nextdns-monitor-cache`, which writes both to
 `/dev/shm/nextdns-monitor/key` (RAM, mode 600). Install it as ecloaiza:

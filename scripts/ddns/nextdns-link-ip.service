@@ -1,0 +1,14 @@
+# User service (ecloaiza, linger): keep this site's NextDNS profile(s) linked to the line's public IP. Install: README.md.
+[Unit]
+Description=nextdns-link-ip: NextDNS linked IP follows the public IP (API key from RAM, nextdns-monitor-cache)
+After=network-online.target nextdns-monitor-cache.service
+Wants=nextdns-monitor-cache.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I /home/ecloaiza/devops/github/linux_dotfiles/scripts/ddns/nextdns-link-ip
+Restart=on-failure
+RestartSec=300
+
+[Install]
+WantedBy=default.target

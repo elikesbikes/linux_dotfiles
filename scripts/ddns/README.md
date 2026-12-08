@@ -1,9 +1,9 @@
 ---
-revision: 1
-updated: 2026-12-03 18:01
+revision: 2
+updated: 2026-12-07 19:33
 ---
 
-# ddns: cf-ddns, a Cloudflare record that follows the public IP
+# ddns: cf-ddns and nextdns-link-ip, DNS that follows the public IP
 
 `cf-ddns` keeps one Cloudflare A record at the public IPv4 of the host's internet line. It runs as `ecloaiza` (user
 service, not root); the Cloudflare token comes from Proton Pass and stays in the process environment only.
@@ -13,6 +13,30 @@ service, not root); the Cloudflare token comes from Proton Pass and stays in the
 | nursfly-srv (mom's house, VM 102 on proxmox-prod-5s) | `router2.home.elikesbikes.com` | `cloudflare - nursfly-srv ddclient` (DNS Write + Zone Read on elikesbikes.com only) |
 
 Home's `router.elikesbikes.com` is still kept by the system ddclient on hailmary (`use=web, web=ipify-ipv4`).
+
+## nextdns-link-ip: NextDNS linked IP (v1.0.0, 2026-12-07)
+
+NextDNS matches plain-DNS queries (the routers send DNS to NextDNS's 45.90.x.x servers) to a profile only by the
+profile's **linked IP**. When the ISP changes the line's IP, the profile's blocklists stop applying until the IP is
+linked again. Until 2026-12-07 the CheckMK check `isp_ip` only detected this (service `NextDNS linked IP <profile>`
+went CRIT at mom's after her IP changed); `nextdns-link-ip` now fixes it, and the check stays as the safety net.
+
+| Host | Profiles (names from Proton Pass, kept out of this repo) | Why there |
+|---|---|---|
+| hailmary | field `profile` of `nextdns - api key` (two profiles) | NextDNS links the address the call comes from: home's line |
+| nursfly-srv | field `profile-mom` of `nextdns - api key` | mom's line |
+
+How it works:
+1. Key and profile names come from RAM (`/dev/shm/nextdns-monitor/key`), written at boot by
+   `scripts/checkmk-local/nextdns-monitor-cache` (Proton Pass, the host's own PAT). The unit starts after it.
+2. Every 5 minutes: the line's public IPv4 with the same rule as cf-ddns (two services must agree on one global IPv4,
+   otherwise nothing changes; it imports cf-ddns's `lookup`/`decide`).
+3. Per profile: the linked IP from the NextDNS API (at most once an hour while the IP stays the same). When it
+   differs, the profile's link-IP address (`https://link-ip.nextdns.io/<id>/<updateToken>`; token read from the
+   API with the same key) is called, then the API is read again and the result logged. Every connection is forced
+   to **IPv4**: on 2026-12-07 mom's LAN briefly had only IPv6 through the ISP modem, and that must never be linked.
+4. Changes, refusals and errors go to syslog (tag `nextdns-link-ip` → Graylog). The key and token never reach the
+   command line, a file or a log line.
 
 ## Why not ddclient here
 
@@ -37,16 +61,21 @@ writes only when two independent services agree on one public, global IPv4.
 ## Install (per host)
 
 ```bash
+# nextdns-link-ip (needs nextdns-monitor-cache.service installed and running on the host)
+install -D -m 644 ~/devops/github/linux_dotfiles/scripts/ddns/nextdns-link-ip.service ~/.config/systemd/user/nextdns-link-ip.service
+systemctl --user daemon-reload && systemctl --user enable --now nextdns-link-ip
+# cf-ddns
 install -D -m 644 ~/devops/github/linux_dotfiles/scripts/ddns/cf-ddns.service ~/.config/systemd/user/cf-ddns.service
 systemctl --user daemon-reload && systemctl --user enable --now cf-ddns
 ```
 
 A new host needs its record in `RECORDS` in `cf-ddns` and its own `cloudflare - <host> ddclient` token.
 
-**Tests:** `python -m pytest -q scripts/ddns/test_cf_ddns.py` (7 tests, no network; clean with `-W error`).
+**Tests:** `python -m pytest -q -W error scripts/ddns/` (16 tests: 7 cf-ddns, 9 nextdns-link-ip; no network).
 
 ## Revision History
 
 | Rev | Date | Change |
 |---|---|---|
 | 1 | 2026-12-03 18:01 | New: `cf-ddns` v1.0.0 for router2.home.elikesbikes.com from nursfly-srv (owner: "own updater" after ddclient wrote 1.0.1.1). |
+| 2 | 2026-12-07 19:33 | New: `nextdns-link-ip` v1.0.0 on hailmary (home profiles) and nursfly-srv (mom's profile) (owner: "go, home and mom", after mom's IP changed and only the CheckMK check noticed). |

@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Keep each NextDNS profile's linked IP at this internet line's public IPv4.  (v1.0.0, 2026-12-07)
+
+Why: NextDNS matches plain-DNS queries (router -> 45.90.x.x) to a profile only by the linked IP. When the ISP gives
+the line a new IP, the profile's blocklists stop applying until it is linked again. On 2026-12-07 mom's IP changed
+after an outage and the CheckMK check isp_ip (service "NextDNS linked IP <profile>") went CRIT; it only detected
+the change. Owner: "I gave you the API key so that you could automate this" -> this updater, the NextDNS
+counterpart of cf-ddns. Runs on each site's own machine, because NextDNS links the address the call comes from:
+hailmary (home profiles) and nursfly-srv (mom's profile).
+
+Each round (every INTERVAL seconds):
+  1. the line's public IPv4 from two services that must agree on one global address (cf-ddns's lookup/decide);
+     otherwise nothing is changed and the reason is logged;
+  2. for each profile: read its linked IP through the NextDNS API; when it differs, call the profile's link-IP
+     address (https://link-ip.nextdns.io/<id>/<updateToken>, token read from the same API) over IPv4 only, then
+     read the API again and log the result. The API is read at most every RECHECK seconds while nothing changes.
+Every change, refusal and error goes to syslog (tag nextdns-link-ip -> Graylog) and stdout (journal). The token
+and key never reach the command line, a file or the log.
+
+Key and profile names: the first two lines of KEY_FILE (RAM), written by scripts/checkmk-local/nextdns-monitor-cache
+from Proton Pass item "nextdns - api key" (profile field per host; several profiles comma-separated).
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import socket
+import sys
+import syslog
+import time
+import urllib.error
+import urllib.request
+
+KEY_FILE = os.environ.get("NEXTDNS_KEY_FILE", "/dev/shm/nextdns-monitor/key")
+API = "https://api.nextdns.io"
+LINK = "https://link-ip.nextdns.io"
+INTERVAL = 300
+RECHECK = 3600
+TIMEOUT = 10
+UA = {"User-Agent": "nextdns-link-ip"}
+
+_here = os.path.dirname(os.path.realpath(__file__))
+_loader = importlib.machinery.SourceFileLoader("cf_ddns", os.path.join(_here, "cf-ddns"))
+cf_ddns = importlib.util.module_from_spec(importlib.util.spec_from_loader("cf_ddns", _loader))
+_loader.exec_module(cf_ddns)
+
+_getaddrinfo = socket.getaddrinfo
+
+
+def ipv4_only(host, port, family=0, *args, **kwargs):
+    """Every connection of this process over IPv4: NextDNS links the address the call comes from, and the line's
+    public IP is an IPv4 one (an IPv6 path, as at mom's on 2026-12-07, must not link anything)."""
+    return _getaddrinfo(host, port, socket.AF_INET, *args, **kwargs)
+
+
+def log(msg, prio=syslog.LOG_INFO):
+    print(msg, flush=True)
+    syslog.syslog(prio, msg)
+
+
+def read_key(path=KEY_FILE):
+    """-> (api key, [profile names]) or (None, [])."""
+    try:
+        with open(path) as f:
+            lines = f.read().split("\n")
+    except OSError:
+        return None, []
+    key = lines[0].strip() or None
+    names = [n.strip() for n in (lines[1] if len(lines) > 1 else "").split(",") if n.strip()]
+    return key, names
+
+
+class NextDNS:
+    def __init__(self, key, opener=urllib.request.urlopen):
+        self.key, self.open = key, opener
+
+    def get(self, path):
+        req = urllib.request.Request(API + path, headers={"X-Api-Key": self.key, **UA})
+        with self.open(req, timeout=TIMEOUT) as r:
+            return json.loads(r.read())
+
+    def profile_id(self, name):
+        match = [p for p in self.get("/profiles").get("data", []) if p.get("name") == name]
+        if not match:
+            raise LookupError(f"no NextDNS profile named {name!r}")
+        return match[0]["id"]
+
+    def linked(self, pid):
+        """-> (linked IP or None, update token or None)."""
+        li = ((self.get(f"/profiles/{pid}").get("data") or {}).get("setup") or {}).get("linkedIp") or {}
+        return li.get("ip"), li.get("updateToken")
+
+    def link(self, pid, token):
+        """Call the link-IP address. -> the IP NextDNS says it linked."""
+        req = urllib.request.Request(f"{LINK}/{pid}/{token}", headers=UA)
+        with self.open(req, timeout=TIMEOUT) as r:
+            return r.read(200).decode(errors="replace").strip()
+
+
+def sync_profile(nd, name, ip):
+    """Make one profile's linked IP equal ip. -> text of what happened."""
+    pid = nd.profile_id(name)
+    current, token = nd.linked(pid)
+    if current == ip:
+        return f"{name} already linked to {ip}"
+    if not token:
+        raise LookupError(f"profile {name!r} has no link-IP update token in the API")
+    said = nd.link(pid, token)
+    after, _ = nd.linked(pid)
+    if after != ip:
+        raise ValueError(f"{name}: link-IP answered {said!r}, but the profile is linked to {after}, not {ip}")
+    return f"changed {name}: {current} -> {after}"
+
+
+def round_once(nd, names, found, state, now):
+    """One round. state = {name: (ip confirmed, when)}. -> list of texts (changes and errors are logged)."""
+    ip, reason = cf_ddns.decide(found)
+    if not ip:
+        log(f"nextdns-link-ip: {reason}", syslog.LOG_WARNING)
+        return [reason]
+    texts = []
+    for name in names:
+        done_ip, when = state.get(name, (None, 0))
+        if done_ip == ip and now - when < RECHECK:
+            texts.append(f"{name} already linked to {ip}")
+            continue
+        try:
+            text = sync_profile(nd, name, ip)
+            state[name] = (ip, now)
+            if text.startswith("changed"):
+                log(f"nextdns-link-ip: {text}", syslog.LOG_NOTICE)
+        except urllib.error.HTTPError as e:
+            e.close()
+            text = f"error: {name}: NextDNS HTTP {e.code}"
+            log(f"nextdns-link-ip: {text}", syslog.LOG_ERR)
+        except (urllib.error.URLError, LookupError, KeyError, ValueError, OSError) as e:
+            text = f"error: {name}: {type(e).__name__}: {e}"
+            log(f"nextdns-link-ip: {text}", syslog.LOG_ERR)
+        texts.append(text)
+    return texts
+
+
+def main():
+    socket.getaddrinfo = ipv4_only
+    syslog.openlog("nextdns-link-ip", syslog.LOG_PID, syslog.LOG_DAEMON)
+    key, names = read_key()
+    if not key or not names:
+        sys.exit(f"nextdns-link-ip: no API key or profile names in {KEY_FILE} (nextdns-monitor-cache not run?)")
+    nd = NextDNS(key)
+    log(f"nextdns-link-ip: keeping {', '.join(names)} linked to this line's public IP, every {INTERVAL // 60} min")
+    state, last = {}, None
+    while True:
+        texts = round_once(nd, names, cf_ddns.lookup(), state, time.time())
+        summary = "; ".join(texts)
+        if summary != last and not any(t.startswith(("changed", "error")) for t in texts):
+            print(f"nextdns-link-ip: {summary}", flush=True)   # journal only on change of state
+        last = summary
+        time.sleep(INTERVAL)
+
+
+if __name__ == "__main__":
+    main()

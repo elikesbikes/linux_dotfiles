@@ -1783,6 +1783,34 @@ claudepowerlocal() {
 }
 codexpower() { cd $HOME/devops/ubuntu && codex --dangerously-bypass-approvals-and-sandbox "$@"; }
 
+# Omarchy hosts (tars, case): ~/.claude/skills must be a real folder, not a symlink to adastra/AI/skills,
+# because Omarchy's omarchy-agent-skills-link runs `ln -sfn -t ~/.claude/skills`, and -n refuses a symlinked
+# folder ("Not a directory"), which fails the update. This keeps one link per adastra skill in a real folder,
+# so editing a skill in adastra is still live; run it after adding a new skill. Omarchy's own links
+# (-> /usr/share/omarchy/default/agents/skills/*) are left to Omarchy. Safe to re-run.
+relink_skills() {
+  local src="$HOME/devops/github/adastra/AI/skills" dst="$HOME/.claude/skills" entry name link n=0
+  [[ -d "$src" ]] || { echo "relink_skills: no $src" >&2; return 1; }
+  if [[ -L "$dst" ]]; then
+    rm "$dst" && mkdir -p "$dst" && echo "relink_skills: $dst was a symlink, now a folder"
+  fi
+  mkdir -p "$dst"
+  for link in "$dst"/*; do   # drop links to adastra skills that no longer exist
+    [[ -L "$link" && "$(readlink "$link")" == "$src/"* && ! -e "$link" ]] && rm "$link" && echo "removed stale ${link##*/}"
+  done
+  for entry in "$src"/*; do
+    name=${entry##*/}
+    [[ -L "$entry" && "$(readlink "$entry")" == */default/agents/skills/* ]] && continue   # Omarchy's, not ours
+    link="$dst/$name"
+    if [[ -e "$link" || -L "$link" ]]; then
+      [[ -L "$link" && "$(readlink "$link")" == "$entry" ]] || echo "relink_skills: kept existing $link (not an adastra link)"
+      continue
+    fi
+    ln -s "$entry" "$link" && n=$((n + 1))
+  done
+  echo "relink_skills: $n new link(s) in $dst"
+}
+
 # Hermes CLI on endurance, from any host. Runs as the container's hermes user (never root: root re-owns its credentials).
 # Usage: hermescli [hermes args]   e.g. hermescli  |  hermescli chat  |  hermescli --continue
 hermescli() {

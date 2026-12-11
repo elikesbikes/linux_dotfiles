@@ -7,6 +7,17 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.41.0] - 2026-12-11
+
+### Added
+- `.bash/functions.sh` `relink_skills`: on Omarchy hosts `~/.claude/skills` becomes a real folder with one link per
+  adastra skill (`AI/skills/<name>`) instead of one symlink to the whole folder. Omarchy's
+  `omarchy-agent-skills-link` (run by the 2026-12-11 update migrations) does `ln -sfn -t ~/.claude/skills`, and
+  `-n` refuses a symlinked folder ("Not a directory"), which failed the update. Omarchy's own `omarchy*` links now
+  live next to ours and are left to Omarchy. Run it after adding a skill; safe to re-run. Tested on tars: 65 adastra
+  links + 7 Omarchy links, no broken links, `omarchy-agent-skills-link` exits 0, skills load in Claude Code.
+  Not tested on case.
+
 ## [v1.40.1] - 2026-12-07
 
 ### Fixed

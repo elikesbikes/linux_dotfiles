@@ -1783,10 +1783,11 @@ claudepowerlocal() {
 }
 codexpower() { cd $HOME/devops/ubuntu && codex --dangerously-bypass-approvals-and-sandbox "$@"; }
 
-# Omarchy hosts (tars, case): ~/.claude/skills must be a real folder, not a symlink to adastra/AI/skills,
+# All hosts since 2026-12-11 (tars, rocky, hailmary, murph, endurance, case): ~/.claude/skills is a real
+# folder, not a symlink to adastra/AI/skills. Needed on Omarchy hosts, and kept the same everywhere,
 # because Omarchy's omarchy-agent-skills-link runs `ln -sfn -t ~/.claude/skills`, and -n refuses a symlinked
 # folder ("Not a directory"), which fails the update. This keeps one link per adastra skill in a real folder,
-# so editing a skill in adastra is still live; run it after adding a new skill. Omarchy's own links
+# so editing a skill in adastra is still live; run it after adding or renaming a skill (on every host). Omarchy's own links
 # (-> /usr/share/omarchy/default/agents/skills/*) are left to Omarchy. Safe to re-run.
 relink_skills() {
   local src="$HOME/devops/github/adastra/AI/skills" dst="$HOME/.claude/skills" entry name link n=0

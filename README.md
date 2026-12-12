@@ -211,7 +211,7 @@ Beyond onboarding, `scripts/` ships standalone homelab tooling. Each directory h
 | Path                              | Purpose                                      |
 |-----------------------------------|----------------------------------------------|
 | `scripts/checkmk-local/`          | CheckMK local checks; `tailscale_peers`: one "Tailscale" service per always-up host, from hailmary |
-| `relink_skills` (functions.sh)    | Omarchy hosts: keeps `~/.claude/skills` a real folder of per-skill links into adastra, so Omarchy updates can add their skill links |
+| `relink_skills` (functions.sh)    | Every host (needed on Omarchy): keeps `~/.claude/skills` a real folder of per-skill links into adastra, so Omarchy updates can add their skill links |
 | `scripts/claude/`                 | `claude-proton`: Claude Code with its OAuth token from Proton, nothing on disk (murph) |
 | `scripts/claude/reviere-data-guard/` | Claude Code hook: asks the owner before a session touches the Reviere journal's data; root-owned install |
 | `scripts/hermes-secrets/`         | Hermes key helper (`secrets.command`): Honcho key from Proton with the host's own PAT, nothing on disk (case) |

@@ -7,6 +7,13 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.41.1] - 2026-12-11
+
+### Changed
+- `relink_skills` comment: the per-skill `~/.claude/skills` folder is now the layout on every host, not only
+  Omarchy ones. rocky, hailmary, murph, endurance and case were converted on 2026-12-11 (no broken links; case
+  also runs Omarchy's `omarchy-agent-skills-link`, exit 0). After adding or renaming a skill, run it on each host.
+
 ## [v1.41.0] - 2026-12-11
 
 ### Added

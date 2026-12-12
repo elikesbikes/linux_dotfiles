@@ -7,6 +7,15 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.41.2] - 2026-12-11
+
+### Added
+- `.gitlab-ci.yml` `deploy-endurance`: endurance now gets every push to main like rocky, hailmary and murph
+  (runner endurance-shell, id 11, now assigned to linux_dotfiles and adastra as well as tutorials; still locked
+  to protected refs). Its checkout's origin is GitHub, so the job fetches GitLab with the job token.
+- adastra's deploy jobs (rocky, hailmary, murph, endurance) now run `relink_skills` after the reset, so new or
+  renamed skills are linked in `~/.claude/skills` without a manual step.
+
 ## [v1.41.1] - 2026-12-11
 
 ### Changed

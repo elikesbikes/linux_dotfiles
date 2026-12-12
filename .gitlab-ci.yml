@@ -56,3 +56,23 @@ deploy-murph:
     - echo "dotfiles synced on murph"
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
+
+# endurance (Hermes VM): runner endurance-shell (id 11), token only in Proton; added 2026-12-11 (owner).
+# Its checkout has no `gitlab` remote (origin = GitHub), so it fetches GitLab with the job's own token.
+deploy-endurance:
+  stage: deploy
+  tags: [endurance]
+  script:
+    - cd ~/devops/github/linux_dotfiles
+    - echo "BEFORE:" && git log --oneline -1
+    - git -c credential.helper="!f() { echo username=gitlab-ci-token; echo password=$CI_JOB_TOKEN; }; f" fetch "$CI_REPOSITORY_URL" main
+    - git reset --hard FETCH_HEAD
+    - echo "AFTER:" && git log --oneline -1
+    - |
+      if ! git diff --quiet HEAD~1 HEAD -- sudoers/ 2>/dev/null; then
+        echo "sudoers changed, syncing..."
+        sudo /home/ecloaiza/devops/github/linux_dotfiles/scripts/sync-sudoers-ci.sh
+      fi
+    - echo "dotfiles synced on endurance"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"

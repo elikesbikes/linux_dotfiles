@@ -1,6 +1,6 @@
 ---
-revision: 21
-updated: 2026-12-05
+revision: 22
+updated: 2026-12-13
 ---
 
 # CheckMK local checks
@@ -33,7 +33,7 @@ for a router, a NAS, a Windows PC and a Linux server, and an update on those hos
 | CRIT | the host is offline in the tailnet (Tailscale stopped, logged out, uninstalled, or the host is down); its node key expired; it is no longer a machine in the tailnet |
 | WARN | its node key expires within 14 days (CRIT within 3); **its Tailscale IP is not the one recorded** (`ip=` in `tailscale-hosts.conf`): the text gives the old and new IP, because DNS records and CheckMK host addresses that use the old 100.x IP need updating (since v1.2.0) |
 | OK | online; the text shows the Tailscale IP and the key expiry |
-| hailmary itself | CRIT when not logged in / stopped / `tailscaled` does not answer; WARN on a Tailscale health message |
+| hailmary itself | CRIT when not logged in / stopped / `tailscaled` does not answer; WARN on a Tailscale health message; an "update available" notice is shown in the text but stays OK (since v1.2.1: a new Tailscale release is not a fault) |
 | UNKNOWN | hailmary's own Tailscale is down, so it cannot see the others (one fault, one alert) |
 
 **Add or remove a host:** edit `tailscale-hosts.conf` (one CheckMK host name per line; add the Tailscale machine name
@@ -305,3 +305,4 @@ loss of the link was not produced (an iptables REJECT in DOCKER-USER did not sto
 | 19 | 2026-12-05 | `blueiris_video` v1.1.0 + `blueiris-monitor-cache` v1.1.0: mom's NVR (nursfly-nvr, from nursfly-srv), per-host `SITES` and Proton item; `windows/blueiris.ps1` v1.0.0 added to the repo and installed on nursfly-nvr (owner: monitor mom's Blue Iris the same way). |
 | 20 | 2026-12-05 | `blueiris-monitor-cache` v1.1.1: one Proton item for both NVRs (same `monitor` password on both, owner choice); no `... mom` item. |
 | 21 | 2026-12-05 | New: `openldap_replica` v1.0.0 on nursfly-srv (OpenLDAP replica phase 4): service `OpenLDAP replica`, CRIT when the container is down or not connected to the home provider. |
+| 22 | 2026-12-13 | `tailscale_peers` v1.2.1: Tailscale's "update available" health notice no longer turns hailmary's Tailscale service WARN (it was WARN for 47 h over 1.106.4 → 1.106.5); real health problems still WARN. 2 new tests (19 pass); checked against hailmary's live status (OK). |

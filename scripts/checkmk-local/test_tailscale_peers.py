@@ -154,3 +154,19 @@ def test_this_hosts_own_ip_change_warns():
 def test_an_unrecorded_ip_is_ok_and_says_so():
     r = _lines([("hailmary", "hailmary", "100.64.0.1"), ("homenas", "homenas")], _status(_peer("homenas")))
     assert r["homenas"][0] == 0 and r["homenas"][1].endswith("IP not recorded in tailscale-hosts.conf")
+
+
+def test_an_update_available_notice_is_not_a_fault():
+    msg = ("An update from version 1.106.4 to 1.106.5 is available. Run `tailscale update` or "
+           "`tailscale set --auto-update` to update now.")
+    r = _lines(HOSTS, _status(_peer("router-prod-1b"), _peer("homenas"), health=[msg]))
+    state, text = r["hailmary"]
+    assert state == 0 and "update available" in text and "health:" not in text
+
+
+def test_a_real_health_problem_still_warns_next_to_an_update_notice():
+    r = _lines(HOSTS, _status(_peer("router-prod-1b"), _peer("homenas"),
+                              health=["An update from version 1.106.4 to 1.106.5 is available. Run `tailscale update`.",
+                                      "Tailscale can't reach the configured DNS servers"]))
+    state, text = r["hailmary"]
+    assert state == 1 and "DNS servers" in text and "update available" in text

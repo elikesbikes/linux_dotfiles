@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CheckMK check "Tailscale" for every always-up host, from ONE place (v1.2.0, linux_dotfiles v1.26.0).
+"""CheckMK check "Tailscale" for every always-up host, from ONE place (v1.2.1, linux_dotfiles v1.41.3).
 
 Runs on the CheckMK host (hailmary) from the CheckMK agent itself: a root-owned copy of this file and of
 tailscale-hosts.conf in /usr/lib/check_mk_agent/local/ is run each time CheckMK polls the host (install: README.md).
@@ -17,7 +17,8 @@ Per host:   CRIT  not in the tailnet (removed or logged out), node key expired, 
             WARN  (added to the above) its Tailscale IP is not the one recorded in tailscale-hosts.conf (ip=...):
                   DNS records and CheckMK addresses that use the old 100.x IP need updating (owner, 2026-12-03)
 This host:  CRIT  tailscaled not answering, or not logged in / stopped (BackendState is not "Running")
-            WARN  Tailscale reports a health problem
+            WARN  Tailscale reports a health problem; an "update available" notice is not one (it is shown in
+                  the text but stays OK, v1.2.1, owner 2026-12-13: a new Tailscale release is not a fault)
 If this host's own Tailscale is down it cannot see the others: they go UNKNOWN, not CRIT, so one fault is one alert.
 The output ends with a local-section header, so a local check that the agent runs after this one is still read as a
 local check of this host. `--spool` (write a spool file instead of printing) is the first install's mode, kept only
@@ -109,6 +110,12 @@ def key_state(node, now):
     return (CRIT if days <= CRIT_DAYS else WARN if days <= WARN_DAYS else OK), text
 
 
+def is_update_notice(message):
+    """True for Tailscale's "An update from version X to Y is available" health message, which is not a fault."""
+    m = message.lower()
+    return m.startswith("an update from version") or ("update" in m and "is available" in m and "tailscale update" in m)
+
+
 def check_self(status, now):
     backend = status.get("BackendState", "?")
     if backend != "Running":
@@ -119,9 +126,13 @@ def check_self(status, now):
     state, text = key_state(me, now)
     ip = (me.get("TailscaleIPs") or ["?"])[0]
     health = status.get("Health") or []
-    if health:
+    updates = [h for h in health if is_update_notice(h)]
+    problems = [h for h in health if not is_update_notice(h)]
+    if problems:
         state = max(state, WARN)
-        text += "; health: " + "; ".join(h.replace("\n", " ")[:120] for h in health[:2])
+        text += "; health: " + "; ".join(h.replace("\n", " ")[:120] for h in problems[:2])
+    if updates:
+        text += "; Tailscale update available (not a fault)"
     return state, f"logged in and running, {ip}, {text}"
 
 

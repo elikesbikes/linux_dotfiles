@@ -7,6 +7,15 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.41.3] - 2026-12-13
+
+### Fixed
+- `scripts/checkmk-local/tailscale_peers` v1.2.1: Tailscale's "An update from version X to Y is available" health
+  notice no longer turns the Tailscale service WARN; the text says "Tailscale update available (not a fault)". Other
+  health messages still WARN. This is the one script behind every host's Tailscale service, and only hailmary's own
+  status carries health messages, so the fix covers all hosts. Tests: 19 pass (2 new); the live status from hailmary
+  gives OK. Reaches CheckMK after the root copy in `/usr/lib/check_mk_agent/local/` is replaced (README).
+
 ## [v1.41.2] - 2026-12-11
 
 ### Added

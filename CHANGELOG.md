@@ -21,6 +21,22 @@ This project follows a pragmatic versioning model inspired by
   Before, case loaded the tars rules, which name monitors it does not have, so its external monitor had no
   workspace 9. The tars rules and layout are the same as before; the "return 9" handler is shared by both hosts.
 
+### Fixed
+- `.config/hypr/monitors.lua` "return 9" handler (linux_dotfiles#25): the step that shows 9 on its monitor never
+  worked. `monitor:set_workspace({ workspace = name })` is rejected by Hyprland 0.57.2 ("expected a workspace
+  object or selector"); it now passes the workspace object. Before, 9 went back to its monitor but that monitor
+  kept showing another workspace. This fixes tars as well.
+
+Tested on case (Omarchy 4.6.1, Hyprland 0.57.2, panel + Dell P2722HE on DP-2), with a headless output created to
+fire a real "monitor added" event: (1) no workspace 9 and the external monitor on an empty workspace: 9 opened
+there; (2) 9 parked on the panel behind workspace 3: back on DP-2 and showing after about half a second, focus
+stayed on the window that had it. `hyprctl reload` gives no config errors on tars and case; tars still has rules
+1-8 on the ultrawide, 9 on the Dell, same layout. The window that was on the external monitor's old workspace 15
+was moved to 9 by hand. Not tested: a real unplug and replug of the monitor, a login with it attached, a monitor
+other than the Dell, pressing Super + 9 (simulated keys do not trigger Hyprland binds), and the handler on tars
+with a real monitor power-cycle. The bar on both hosts uses the stock `omarchy.workspaces` widget, not the clone
+`ecloaiza.workspaces`; what it shows on the second screen was not checked (linux_dotfiles issue).
+
 ## [v1.41.3] - 2026-12-13
 
 ### Fixed

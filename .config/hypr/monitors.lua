@@ -183,9 +183,11 @@ local function return_nine()
   local focused_monitor = hl.get_active_monitor()
   local focused_name = focused_monitor and focused_monitor.name
 
-  -- No workspace 9 (it has no windows): nothing to bring back. On case it is opened on the monitor.
+  -- No workspace 9 (it has no windows): nothing to bring back. On case it is opened on the monitor,
+  -- unless that monitor already shows a workspace with windows, which is left in view.
   if not nine or not nine.monitor then
-    if open_empty_nine then
+    local showing = monitor.active_workspace
+    if open_empty_nine and (not showing or (showing.windows or 0) == 0) then
       hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
       hl.dispatch(hl.dsp.focus({ workspace = "9" }))
       refocus(focused, focused_name)

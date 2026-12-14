@@ -208,7 +208,9 @@ local function return_nine()
 
   if monitor and nine and nine.monitor and nine.monitor.name == monitor.name
     and (not monitor.active_workspace or monitor.active_workspace.id ~= 9) then
-    monitor:set_workspace({ workspace = nine.name })
+    -- The workspace object itself: Hyprland 0.57.2 rejects the table form { workspace = name }
+    -- ("expected a workspace object or selector", tested on case 2026-12-13).
+    monitor:set_workspace(nine)
     changed = true
   end
 

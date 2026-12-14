@@ -7,6 +7,30 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.43.0] - 2026-12-14
+
+### Added
+- `scripts/unifi/`: two read-only MCP servers for Claude Code, plain `python3` with no installs.
+  `mcp-start.sh unifi` runs `unifi_mcp.py` (`get_connected_clients`, `get_error_logs`, `get_high_tx_retries`,
+  `get_channel_conflicts`, `get_dfs_events`); `mcp-start.sh graylog-wifi` runs `graylog_wifi_mcp.py`
+  (`get_wifi_errors`, `search_wifi_logs`). The wrapper loads the UniFi API key or the Graylog login from Proton
+  Pass at start, so no secret is on disk. New over the old tools: an `ap` / `device` filter, the access point
+  and band of each client, and real argument schemas. See `scripts/unifi/README.md`.
+
+### Changed
+- `.claude/settings.json`: `unifi` and `graylog-wifi` now start the local servers instead of pointing at the
+  n8n MCP endpoints.
+
+### Fixed
+- The `mcp__unifi__*` tools failed with "access to env vars denied" and `mcp__graylog-wifi__*` with "query is
+  not defined" (adastra#9, adastra#13). They were n8n Code Tool nodes reading `$env`, which n8n 2.0 blocks by
+  default, and the secrets were no longer in the n8n container. `get_error_logs` and `get_dfs_events` also
+  used `stat/alarm` and `stat/event`, which this UniFi Network version no longer serves; they now read the
+  system log.
+
+Tested on tars through `mcp-start.sh` with an MCP stdio test client: every tool with live data, the filters,
+bad input and unknown tools. Not tested: a real DFS event and an offline UniFi device (none existed).
+
 ## [v1.42.0] - 2026-12-13
 
 ### Added

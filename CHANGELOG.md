@@ -7,6 +7,20 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.42.0] - 2026-12-13
+
+### Added
+- `.config/hypr/monitors.lua`: case now gets the same fixed workspace numbers as tars. The laptop panel (eDP-1) has
+  1-8 and workspace 9 belongs to whichever external monitor is plugged in (not tied to one model, so it works on
+  any screen). When an external monitor connects, or at login with one attached, 9 is moved to it and shown there,
+  and is opened there even when it is empty. With no external monitor, 9 is an ordinary workspace on the panel.
+
+### Changed
+- `.config/hypr/monitors.lua` is shared by tars and case (`~/.config/hypr` links into this repo on both), so each
+  host's screens are now under `if host == "tars"` / `elseif host == "case"` (hostname from `/etc/hostname`).
+  Before, case loaded the tars rules, which name monitors it does not have, so its external monitor had no
+  workspace 9. The tars rules and layout are the same as before; the "return 9" handler is shared by both hosts.
+
 ## [v1.41.3] - 2026-12-13
 
 ### Fixed

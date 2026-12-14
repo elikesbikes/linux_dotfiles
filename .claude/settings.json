@@ -306,12 +306,14 @@
   "voiceEnabled": true,
   "mcpServers": {
     "unifi": {
-      "type": "sse",
-      "url": "http://192.168.5.30:5678/mcp/a65e26aa-0f3a-47d2-8cc0-5da81b8e9765/sse"
+      "type": "stdio",
+      "command": "/home/ecloaiza/scripts/unifi/mcp-start.sh",
+      "args": ["unifi"]
     },
     "graylog-wifi": {
-      "type": "sse",
-      "url": "http://192.168.5.30:5678/mcp/graylog-wifi-mcp/sse"
+      "type": "stdio",
+      "command": "/home/ecloaiza/scripts/unifi/mcp-start.sh",
+      "args": ["graylog-wifi"]
     },
     "uptime-kuma": {
       "type": "stdio",

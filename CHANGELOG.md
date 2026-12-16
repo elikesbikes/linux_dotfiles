@@ -7,6 +7,19 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.43.1] - 2026-12-16
+
+### Fixed
+- `.config/hypr/monitors.lua`: clicking 9 in the main screen's bar no longer pulls workspace 9 off the second screen
+  (linux_dotfiles#25). The stock Omarchy bar widget runs `o.workspaces.focus`, which moves the workspace onto the
+  clicked bar's monitor and left the Dell on an empty 11. It is now overridden to go to the workspace where it already
+  is. The file is shared, so case gets the same fix on its next pull.
+
+Tested on tars (Omarchy 4.6.1, Hyprland 0.57.2) by running the command the widget sends: before, 9 moved to the
+ultrawide and the Dell showed 11; after, 9 stays on the Dell, and 5 and the Dell's own 1 still open. The "return 9"
+handler was also checked in a nested Hyprland: 9 came back to its screen in four both-screens-off cycles. Not tested:
+a real mouse click, a real power-cycle of both monitors, and case.
+
 ## [v1.39.1] - 2026-12-07
 ## [v1.41.2] - 2026-12-11
 

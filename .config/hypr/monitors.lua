@@ -67,9 +67,32 @@ local host = read_hostname()
 --   1. here: Omarchy's re-sorting is switched off. Its handlers (Hyprland start, config reload,
 --      monitor added/removed) call o.workspaces.reconcile at event time, so a no-op stops them all.
 --   2. bindings.lua: Super + 1-0 and the "move workspace to monitor" keys go back to plain Hyprland.
---   3. the bar clone ecloaiza.workspaces (global numbers) instead of omarchy.workspaces.
--- After every Omarchy update, check that monitor-workspaces.lua still exposes o.workspaces.reconcile.
+--   3. here: a click or scroll on the bar's workspace numbers only goes to that workspace (below).
+-- After every Omarchy update, check that monitor-workspaces.lua still exposes o.workspaces.reconcile
+-- and o.workspaces.focus, and that the bar's Workspaces.qml still calls o.workspaces.focus.
 o.workspaces.reconcile = function() end
+
+-- The stock bar widget runs o.workspaces.focus(slot, monitor) on a click. Omarchy's version first pulls
+-- the workspace onto the monitor whose bar was clicked: 9 counts as the main screen's own there, so a
+-- click on 9 in that bar took it off the second screen and left 11 in its place (2026-12-16,
+-- linux_dotfiles#25). Here a workspace that exists is shown where it already is, and a new one opens on
+-- the monitor whose bar was clicked, unless a rule below gives it to another.
+o.workspaces.focus = function(slot, monitor_name)
+  local fn = function()
+    local monitor = monitor_name and hl.get_monitor(monitor_name) or hl.get_active_monitor()
+    if not monitor then
+      return
+    end
+
+    local id = o.workspaces.workspace_id(monitor, slot)
+    if not hl.get_workspace(id) and not monitor.focused then
+      hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
+    end
+    hl.dispatch(hl.dsp.focus({ workspace = tostring(id) }))
+  end
+  o.bind_expressions[fn] = "o.workspaces.focus(" .. slot .. (monitor_name and string.format(", %q", monitor_name) or "") .. ")"
+  return fn
+end
 
 -- Set per host below: the monitor that owns workspace 9 (nil while it is not connected), whether an
 -- empty workspace 9 is opened on it when it connects, and (case) how the rule for 9 is written.

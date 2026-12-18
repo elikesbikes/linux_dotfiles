@@ -5,7 +5,7 @@
       "Bash(scp:*)"
     ]
   },
-  "model": "fable",
+  "model": "sonnet",
   "hooks": {
     "PreToolUse": [
       {
@@ -235,7 +235,7 @@
       "effortLevel": "low"
     },
     "claude-sonnet-5-5": {
-      "effortLevel": "high",
+      "effortLevel": "xhigh",
       "autoCompactWindow": "auto"
     },
     "claude-sonnet-5": {
@@ -308,12 +308,16 @@
     "unifi": {
       "type": "stdio",
       "command": "/home/ecloaiza/scripts/unifi/mcp-start.sh",
-      "args": ["unifi"]
+      "args": [
+        "unifi"
+      ]
     },
     "graylog-wifi": {
       "type": "stdio",
       "command": "/home/ecloaiza/scripts/unifi/mcp-start.sh",
-      "args": ["graylog-wifi"]
+      "args": [
+        "graylog-wifi"
+      ]
     },
     "uptime-kuma": {
       "type": "stdio",

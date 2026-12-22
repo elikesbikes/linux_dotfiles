@@ -7,6 +7,17 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.43.2] - 2026-12-22
+
+### Fixed
+- `scripts/proton-pass/systemd/proton-pass-ssh-agent.service` (new in the repo, `Restart=always`): the SSH agent ends by
+  itself with exit 0 about 6 h after it starts and `Restart=on-failure` left it down, so every ssh from tars failed until
+  someone started it by hand (linux_dotfiles#46 and its repeats). Linked on tars only.
+
+Tested on tars: ended with exit 0 (SIGINT), it was back with 15 keys in 9 s and ssh to kipp worked; `systemctl --user stop`
+kept it stopped for the 15 s watched. Not tested: the real 6 h end. Not changed: rocky, hailmary, endurance (own copies, still `on-failure`) and case
+(not reachable that day, linux_dotfiles#49).
+
 ## [v1.43.1] - 2026-12-16
 
 ### Fixed

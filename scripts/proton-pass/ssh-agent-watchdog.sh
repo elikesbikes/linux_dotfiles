@@ -2,7 +2,7 @@
 # Restart proton-pass-ssh-agent when it has lost its Proton session.
 #
 # Why: pass-cli's ssh-agent keeps running after its session dies (logs "Error fetching events: No active session" every 30 s)
-# and keeps serving the keys it already has, so systemd's Restart=on-failure never fires and Proton changes stop arriving.
+# and keeps serving the keys it already has, so systemd's Restart= never fires and Proton changes stop arriving.
 # Found 2026-10-09: every host had been in that state for ~24 h. Run by proton-pass-ssh-agent-watchdog.timer.
 #
 # Each restart is a PAT login, and all hosts share one public IP (Proton rate-limits logins, 429/2028), so: act only on
@@ -16,7 +16,7 @@ STATE="${XDG_STATE_HOME:-$HOME/.local/state}/proton-pass"
 STAMP="$STATE/ssh-agent-watchdog.last-restart"
 mkdir -p "$STATE"
 
-# A stopped or failed agent is systemd's job (Restart=on-failure), not ours.
+# A stopped or failed agent is systemd's job (Restart=always), not ours.
 systemctl --user is-active --quiet "$UNIT" || exit 0
 pid="$(systemctl --user show -p MainPID --value "$UNIT")"
 [ -n "$pid" ] && [ "$pid" != 0 ] || exit 0

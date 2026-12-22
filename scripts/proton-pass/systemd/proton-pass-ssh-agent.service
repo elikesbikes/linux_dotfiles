@@ -1,0 +1,14 @@
+[Unit]
+Description=Proton Pass SSH Agent
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=%h/scripts/proton-pass/ssh-agent-start.sh
+# always, not on-failure: pass-cli's agent ends by itself with exit 0 about 6 h 1 min after it starts
+# (linux_dotfiles#46), and on-failure leaves that down. `systemctl --user stop` still stops it.
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

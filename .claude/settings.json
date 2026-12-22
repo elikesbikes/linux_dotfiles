@@ -5,7 +5,7 @@
       "Bash(scp:*)"
     ]
   },
-  "model": "fable",
+  "model": "claude-fable-5-2",
   "hooks": {
     "PreToolUse": [
       {

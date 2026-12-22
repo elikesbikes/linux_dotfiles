@@ -7,6 +7,19 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.45.0] - 2026-12-22
+
+### Changed
+- `sync_brave.sh` v2.0.0 is fully automatic: no sync code to copy or paste. `brave_prefs.py` hands the code from tars's
+  keyring to the host's keyring through the ssh pipe, and Brave joins the chain at its next start.
+- "Sync everything" is always turned on, whatever tars has.
+- It waits for the bookmarks and store extensions to arrive and restarts Brave once if the first download stalls;
+  `--check` now compares those too. `--yes` closes Brave without asking on a host that is already set up.
+
+Tested: 7 unit tests; joining, "Sync everything" and the settings on a throwaway chain (deleted afterwards); a real run
+on trainerroad, which joined but stalled until Brave was restarted by hand, then had all bookmarks and extensions.
+Not tested: the automatic restart itself, a host where Brave never ran, any Ubuntu desktop.
+
 ## [v1.44.1] - 2026-12-22
 
 ### Fixed

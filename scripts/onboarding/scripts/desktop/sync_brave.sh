@@ -3,23 +3,28 @@ set -euo pipefail
 
 # ==================================================
 # Script: sync_brave.sh
-# Version: 1.1.0
+# Version: 2.0.0
 #
 # Makes Brave on another desktop match Brave on tars (the source of truth).
 #
 #   sync_brave.sh <host>           set it up (safe to run again)
 #   sync_brave.sh <host> --check   only list what differs
+#   sync_brave.sh <host> --yes     do not ask before closing Brave on a host that is already set up
+#
+# Nothing to type or copy. A host that is not in the sync chain yet is new, so Brave is closed there without asking.
 #
 # Brave Sync does the bulk (bookmarks, extensions, history, open tabs). This adds what it leaves
 # out: joining the chain, which data types sync, the settings listed in brave_prefs.py, the owner's own
 # extensions (GitLab repo brave-extensions), and Brave as the default browser.
 # Not copied, on purpose: cookies and site logins, wallet, rewards.
 #
-# The 25-word sync code opens everything in the chain, so it goes clipboard to clipboard over ssh:
-# never a file, an argument, the log or the screen.
+# The sync code opens everything in the chain, passwords included. brave_prefs.py unlocks it with tars's
+# keyring, it goes through an ssh pipe, and is locked again with the host's own keyring: never a file in
+# clear, an argument, the log or the screen.
 #
 # Part of onboarding every new desktop (tars-newhost skill, phase 8c); servers have no browser.
 #
+# 2.0.0 - fully automatic: the sync code is handed over through the keyrings, no clipboard, no pasting
 # 1.1.0 - own extensions come from the brave-extensions repo and its install.sh, not a folder copy
 # 1.0.0 - first version. On Omarchy it also installs Brave; elsewhere install Brave first.
 # ==================================================
@@ -32,15 +37,16 @@ HELPER="$(cat "$HERE/brave_prefs.py")"
 die() { echo "ERROR: $*" >&2; exit 1; }
 say() { echo "==> $*"; }
 
-TARGET=""; CHECK=false
+TARGET=""; CHECK=false; YES=false
 for arg in "$@"; do
   case "$arg" in
     --check) CHECK=true ;;
+    --yes) YES=true ;;
     -*) die "unknown option $arg" ;;
     *) [[ -z "$TARGET" ]] || die "one host at a time"; TARGET="$arg" ;;
   esac
 done
-[[ -n "$TARGET" ]] || die "usage: $(basename "$0") <host> [--check]"
+[[ -n "$TARGET" ]] || die "usage: $(basename "$0") <host> [--check|--yes]"
 [[ "$(uname -n)" == "$SOURCE_HOST" ]] || die "run this on $SOURCE_HOST, the source of truth"
 [[ "$TARGET" != "$SOURCE_HOST" && "$TARGET" != "$SOURCE_HOST".* ]] || die "$SOURCE_HOST is the source, not a target"
 
@@ -61,8 +67,7 @@ if $CHECK; then
   exit $rc
 fi
 
-[[ -t 0 ]] || die "needs a terminal: it asks before closing Brave"
-ask() { local a; read -r -p "$1 [y/N] " a; [[ "$a" == [yY] ]]; }
+ask() { local a; $YES && return 0; [[ -t 0 ]] || die "Brave is open on $TARGET: run again with --yes to close it"; read -r -p "$1 [y/N] " a; [[ "$a" == [yY] ]]; }
 
 open_brave() { # $1 = page, may be empty
   remote "$DESKTOP systemd-run --user --quiet --collect -E WAYLAND_DISPLAY=\"\$WAYLAND_DISPLAY\" \"\$(command -v brave || command -v brave-browser)\" $1"
@@ -70,7 +75,7 @@ open_brave() { # $1 = page, may be empty
 close_brave() {
   local pid; pid="$(remote "$MAIN_PID")"
   [[ -n "$pid" ]] || return 0
-  ask "Brave is open on $TARGET. Close it now?" || die "stopped, nothing more changed on $TARGET"
+  ! $JOINED || ask "Brave is open on $TARGET. Close it now? (it reopens after)" || die "stopped, nothing changed on $TARGET"
   # TERM to the main process only: Brave saves its session and exits. Never -9, that can lose the profile's last writes.
   remote "kill -TERM $pid; for i in \$(seq 40); do [ -d /proc/$pid ] || exit 0; sleep 0.5; done; exit 1" ||
     die "Brave on $TARGET did not close in 20 s: close it by hand and run this again"
@@ -82,36 +87,25 @@ if ! remote 'command -v brave || command -v brave-browser' >/dev/null; then
   say "Installing Brave on $TARGET (it will ask for the sudo password)"
   ssh -t "$TARGET" 'bash -lc "omarchy-install-browser brave"'
 fi
-remote 'test -f ~/.config/BraveSoftware/Brave-Browser/Default/Preferences' || die "open Brave once on $TARGET, then run this again"
+PROFILE='test -f ~/.config/BraveSoftware/Brave-Browser/Default/Preferences'
+if ! remote "$PROFILE" || ! there has-key </dev/null; then
+  say "First start of Brave on $TARGET, to make its profile and keyring entry"
+  open_brave ""
+  for _ in $(seq 15); do sleep 2; if remote "$PROFILE" && there has-key </dev/null; then break; fi; done
+  there has-key </dev/null || die "Brave made no keyring entry on $TARGET: is its desktop logged in?"
+fi
+JOINED=false; if there has-chain </dev/null; then JOINED=true; fi
 
-# 2. The sync chain
-if there has-chain </dev/null; then
+# 2. The sync chain, with Brave closed
+close_brave
+if $JOINED; then
   say "$TARGET is already in the sync chain"
 else
-  clear_clipboards() { wl-copy --clear || true; remote "$DESKTOP wl-copy --clear" || true; }
-  remote 'command -v wl-copy >/dev/null' || die "$TARGET needs wl-clipboard for the sync code"
   say "Joining the Brave Sync chain"
-  echo "  On $SOURCE_HOST: brave://settings/braveSync > add a new device > computer > copy the 25-word code."
-  read -r -p "  Press Enter once it is copied: "
-  trap clear_clipboards EXIT
-  wl-paste --no-newline | tr -s '[:space:]' ' ' | grep -qE '^ ?([a-z]+ ){24}[a-z]+ ?$' || die "the clipboard does not hold a 25-word code"
-  wl-paste --list-types | grep -qx x-kde-passwordManagerHint ||
-    echo "  NOTE: Brave's copy was not marked as secret: delete the code from $SOURCE_HOST's clipboard history afterwards."
-  wl-paste --no-newline | ssh "$TARGET" "$DESKTOP wl-copy --sensitive >/dev/null 2>&1"
-  open_brave brave://settings/braveSync/setup
-  echo "  On $TARGET: 'I have a sync code' > Ctrl+V > confirm. The code is already in its clipboard."
-  read -r -p "  Press Enter once $TARGET says it joined: "
-  clear_clipboards; trap - EXIT
-  joined=false
-  for _ in $(seq 15); do # Brave writes its settings file a few seconds late
-    if there has-chain </dev/null; then joined=true; break; fi
-    sleep 2
-  done
-  $joined || die "$TARGET is not in the chain yet: run this again"
+  here code-out | there code-in
 fi
 
-# 3. The owner's own extensions and the settings, with Brave closed
-close_brave
+# 3. The owner's own extensions and the settings
 say "Installing the own extensions (brave-extensions)"
 remote "d=~/devops/projects/brave-extensions; export GIT_TERMINAL_PROMPT=0
   if [ -d \$d/.git ]; then git -C \$d pull -q --ff-only; else git clone -q $EXTENSIONS_REPO \$d; fi && \$d/install.sh" ||
@@ -121,7 +115,16 @@ here export | there apply
 # 4. Default browser, then open it and look at the result
 remote "$DESKTOP"' if command -v omarchy-default-browser >/dev/null; then [ "$(omarchy-default-browser)" = brave ] || omarchy-default-browser brave
   else xdg-settings set default-web-browser brave-browser.desktop; fi' || echo "WARN: default browser not set on $TARGET, choose Brave in its settings"
+# Brave can stall on the very first download after joining (trainerroad 2026-12-22: stuck until Brave was restarted),
+# so wait for the bookmarks and extensions themselves, and restart it once if they do not come.
+settled() { local i; for i in $(seq 18); do sleep 5; if here export | there check >/dev/null; then return 0; fi; done; return 1; }
 open_brave ""
-sleep 10
+say "Waiting for the data to arrive"
+if ! settled; then
+  say "Not complete after 90 s, restarting Brave once"
+  JOINED=false close_brave
+  open_brave ""
+  settled || true
+fi
 say "$TARGET compared with $SOURCE_HOST:"
 here export | there check

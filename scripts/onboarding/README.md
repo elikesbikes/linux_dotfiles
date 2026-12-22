@@ -80,6 +80,7 @@ Not registered in `master.sh` — run these directly:
 |--------|---------|
 | `themes/apply_brave_catppuccin_macchiato.sh` | Patches Brave's `Preferences` to the Catppuccin Macchiato palette |
 | `themes/apply_brave_catppuccin_mocha.sh` | Patches Brave's `Preferences` to the Catppuccin Mocha palette |
+| `desktop/sync_brave.sh <hostname>` | Run **on tars** for every new desktop: makes Brave there match tars (sync chain, settings, unpacked extensions, default browser). `--check` only compares. See `scripts/desktop/README.md` |
 | `security/setup-ssh-key.sh <hostname>` | Bootstraps SSH key access for `ecloaiza` on a new remote host: installs the **running host's own** identity key (`~/.ssh/identity.pub`, Proton HOMELAB vault, folder `SSH`) |
 
 ```bash

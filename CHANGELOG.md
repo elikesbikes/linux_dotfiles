@@ -7,6 +7,18 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.44.0] - 2026-12-22
+
+### Added
+- `scripts/onboarding/scripts/desktop/sync_brave.sh <host>` (with `brave_prefs.py`): makes Brave on a new desktop match
+  tars. Joins the Brave Sync chain (the code goes clipboard to clipboard over ssh, never to disk), then sets what the
+  chain leaves out: which data types sync, start-up, bookmark bar, privacy and language settings, unpacked extensions
+  from the home folder, Brave as default browser. `--check` only lists what differs. Cookies and site logins are not
+  copied. It is a standard step for every new desktop (tars-newhost skill, phase 8c).
+
+Tested: `test_brave_prefs.py` (4 tests); the settings and an unpacked extension survived a real headless Brave run on a
+throwaway profile; `--check` against trainerroad. Not tested: joining the chain and the full interactive run, any Ubuntu desktop.
+
 ## [v1.43.2] - 2026-12-22
 
 ### Fixed

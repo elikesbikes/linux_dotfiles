@@ -31,7 +31,8 @@ Standalone, not in the master menu. Run it **on tars**, the source of truth, for
 2. Joins the Brave Sync chain if the host is not in it: you copy the 25-word code on tars, the script puts it in the
    host's clipboard, you paste it there. The code is never written to a file, shown or logged.
 3. Asks before closing Brave on the host, copies the settings listed in `brave_prefs.py` (the previous `Preferences`
-   goes to `~/.local/state/onboarding/backups/brave/`, last 3 kept) and the unpacked extensions from the home folder.
+   goes to `~/.local/state/onboarding/backups/brave/`, last 3 kept) and installs your own extensions
+   from the `brave-extensions` GitLab repo (its `install.sh`).
 4. Makes Brave the default browser, opens it and compares again.
 
 Brave Sync itself then brings bookmarks, store extensions, history and open tabs. **Not copied, on purpose:** cookies

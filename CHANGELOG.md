@@ -7,6 +7,16 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.44.1] - 2026-12-22
+
+### Fixed
+- `sync_brave.sh` v1.1.0: your own extensions come from the `brave-extensions` GitLab repo and its `install.sh` instead
+  of a folder copy, so the script and that repo no longer do the same job in two ways. `--check` reports when they are
+  missing.
+
+Tested: `test_brave_prefs.py`, `--check` against trainerroad, cloning and `install.sh` with a throwaway home folder.
+Not tested: the full interactive run.
+
 ## [v1.44.0] - 2026-12-22
 
 ### Added

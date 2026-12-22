@@ -9,8 +9,7 @@ import unittest
 from pathlib import Path
 
 HELPER = Path(__file__).with_name("brave_prefs.py")
-EXT = {"location": 4, "path": os.path.expanduser("~/x/extension")}
-DATA = {"prefs": {"bookmark_bar.show_on_all_tabs": True, "search.suggest_enabled": None, "sync.passwords": True}, "unpacked": {"abc": EXT}}
+DATA = {"prefs": {"bookmark_bar.show_on_all_tabs": True, "search.suggest_enabled": None, "sync.passwords": True}}
 
 
 class BravePrefs(unittest.TestCase):
@@ -38,7 +37,6 @@ class BravePrefs(unittest.TestCase):
         self.assertTrue(p["bookmark_bar"]["show_on_all_tabs"])
         self.assertNotIn("suggest_enabled", p["search"])
         self.assertEqual(p["keep"], "é")
-        self.assertEqual(p["extensions"]["settings"]["abc"], EXT)
         self.assertEqual(self.prefs.stat().st_mode & 0o777, 0o600)
         self.assertEqual(len(list((self.root / "state/onboarding/backups/brave").iterdir())), 1)
 

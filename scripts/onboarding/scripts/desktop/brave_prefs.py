@@ -5,7 +5,6 @@
   apply             read that JSON (stdin), write it into this host's profile; Brave must be closed
   check             read that JSON (stdin), list what differs; exit 1 if anything does
   has-chain         exit 0 if this profile has joined a Brave Sync chain
-  unpacked          list the home-folder unpacked extensions, one path per line
 
 Only the keys below travel. Cookies, logins, history, wallet, rewards and the sync code itself never do.
 BRAVE_DIR overrides the profile root (tests).
@@ -38,7 +37,6 @@ KEYS = [
     "extensions.ui.developer_mode", "extensions.pinned_extensions",
 ]
 SYNC_PREFIX = "sync."
-UNPACKED = 4  # Chromium's ManifestLocation::kUnpacked
 
 
 def load():
@@ -64,12 +62,6 @@ def put(d, key, value):
         d[last] = value
 
 
-def unpacked(prefs):
-    home = os.path.expanduser("~") + "/"
-    found = get(prefs, "extensions.settings") or {}
-    return {i: e for i, e in found.items() if e.get("location") == UNPACKED and e.get("path", "").startswith(home)}
-
-
 def has_chain(prefs):
     return bool(get(prefs, "brave_sync_v2.seed"))
 
@@ -91,8 +83,6 @@ def wanted(data, prefs):
 
 def differences(data, prefs):
     out = [k for k, v in wanted(data, prefs).items() if get(prefs, k) != v]
-    have = unpacked(prefs)
-    out += [f"extension {e['path']}" for i, e in data["unpacked"].items() if i not in have]
     if not has_chain(prefs):
         out.append("not in the Brave Sync chain")
     return out
@@ -110,8 +100,6 @@ def apply(data):
         os.remove(os.path.join(BACKUPS, old))
     for key, value in wanted(data, prefs).items():
         put(prefs, key, value)
-    for ext, entry in data["unpacked"].items():
-        prefs.setdefault("extensions", {}).setdefault("settings", {})[ext] = entry
     tmp = PREFS + ".sync_brave"
     with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
         json.dump(prefs, f, separators=(",", ":"), ensure_ascii=False)
@@ -123,7 +111,7 @@ def main():
     cmd = sys.argv[1] if len(sys.argv) == 2 else ""
     if cmd == "export":
         prefs = load()
-        json.dump({"prefs": {k: get(prefs, k) for k in KEYS}, "unpacked": unpacked(prefs)}, sys.stdout)
+        json.dump({"prefs": {k: get(prefs, k) for k in KEYS}}, sys.stdout)
     elif cmd == "apply":
         apply(json.load(sys.stdin))
     elif cmd == "check":
@@ -132,8 +120,6 @@ def main():
         sys.exit(bool(diff))
     elif cmd == "has-chain":
         sys.exit(not has_chain(load()))
-    elif cmd == "unpacked":
-        print("\n".join(e["path"] for e in unpacked(load()).values()))
     else:
         sys.exit(__doc__)
 

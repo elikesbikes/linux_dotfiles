@@ -3,7 +3,7 @@ set -euo pipefail
 
 # ==================================================
 # Script: sync_brave.sh
-# Version: 1.0.0
+# Version: 1.1.0
 #
 # Makes Brave on another desktop match Brave on tars (the source of truth).
 #
@@ -11,8 +11,8 @@ set -euo pipefail
 #   sync_brave.sh <host> --check   only list what differs
 #
 # Brave Sync does the bulk (bookmarks, extensions, history, open tabs). This adds what it leaves
-# out: joining the chain, which data types sync, the settings listed in brave_prefs.py, unpacked
-# extensions from the home folder, and Brave as the default browser.
+# out: joining the chain, which data types sync, the settings listed in brave_prefs.py, the owner's own
+# extensions (GitLab repo brave-extensions), and Brave as the default browser.
 # Not copied, on purpose: cookies and site logins, wallet, rewards.
 #
 # The 25-word sync code opens everything in the chain, so it goes clipboard to clipboard over ssh:
@@ -20,10 +20,12 @@ set -euo pipefail
 #
 # Part of onboarding every new desktop (tars-newhost skill, phase 8c); servers have no browser.
 #
+# 1.1.0 - own extensions come from the brave-extensions repo and its install.sh, not a folder copy
 # 1.0.0 - first version. On Omarchy it also installs Brave; elsewhere install Brave first.
 # ==================================================
 
 SOURCE_HOST=tars
+EXTENSIONS_REPO=https://gitlab.home.elikesbikes.com/ecloaiza/brave-extensions.git
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 HELPER="$(cat "$HERE/brave_prefs.py")"
 
@@ -54,8 +56,9 @@ remote true || die "cannot ssh to $TARGET"
 if $CHECK; then
   remote 'test -f ~/.config/BraveSoftware/Brave-Browser/Default/Preferences' || die "no Brave profile on $TARGET"
   echo "$TARGET compared with $SOURCE_HOST:"
-  here export | there check
-  exit
+  rc=0; here export | there check || rc=1
+  remote 'grep -qs "^--load-extension=.*/brave-extensions/" ~/.config/brave-flags.conf' || { echo "  differs: own extensions (brave-extensions) not installed"; rc=1; }
+  exit $rc
 fi
 
 [[ -t 0 ]] || die "needs a terminal: it asks before closing Brave"
@@ -107,14 +110,12 @@ else
   $joined || die "$TARGET is not in the chain yet: run this again"
 fi
 
-# 3. Settings and unpacked extensions, with Brave closed
+# 3. The owner's own extensions and the settings, with Brave closed
 close_brave
-here unpacked | while IFS= read -r dir; do
-  [[ -n "$dir" ]] || continue
-  say "Copying extension $dir"
-  remote "mkdir -p $(printf %q "$dir")"
-  rsync -a --delete "$dir/" "$TARGET:$(printf %q "$dir")/" </dev/null
-done
+say "Installing the own extensions (brave-extensions)"
+remote "d=~/devops/projects/brave-extensions; export GIT_TERMINAL_PROMPT=0
+  if [ -d \$d/.git ]; then git -C \$d pull -q --ff-only; else git clone -q $EXTENSIONS_REPO \$d; fi && \$d/install.sh" ||
+  echo "WARN: extensions not installed on $TARGET, see the brave-extensions README"
 here export | there apply
 
 # 4. Default browser, then open it and look at the result

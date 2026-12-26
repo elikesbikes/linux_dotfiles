@@ -13,8 +13,9 @@ This project follows a pragmatic versioning model inspired by
 - Hyprland (`.config/hypr/bindings.lua`, shared by tars and case): the file manager Folio (Super + Shift + F) always
   opens on workspace 2, with the same kind of window rule as the ChatTARS webapp.
 
-Tested: on case, `hyprctl reload` and `hyprctl configerrors` clean, and a new Folio window opened on workspace 2.
-Not tested: tars (the owner was not at tars; the rule loads there at the next Hyprland reload).
+Tested: on tars, `hyprctl reload` and `hyprctl configerrors` clean after the change.
+Not tested: a Folio window actually opening on workspace 2 (owner was not at tars), and case, which could not pull
+this commit: its checkout was 32 commits behind with local changes (linux_dotfiles issue opened 2026-12-25).
 
 ## [v1.45.0] - 2026-12-22
 

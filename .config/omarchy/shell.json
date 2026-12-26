@@ -123,8 +123,5 @@
       "id": "io.voxtype.settings"
     }
   ],
-  "version": 1,
-  "disabledPlugins": [
-    "omarchy.background"
-  ]
+  "version": 1
 }

@@ -15,8 +15,10 @@ This project follows a pragmatic versioning model inspired by
   `.config/kitty/kitty.conf`. Both files are shared by every desktop, so the smaller sizes reached tars with a pull.
   Owner: tars is the source of truth.
 
-Tested: on tars the bar re-read `shell.toml` and shows the larger text; every reachable host pulled this commit.
-Not tested: kitty on tars (new windows only), and how the sizes look on case and trainerroad.
+Tested: every reachable host pulled this commit; the shell watches `shell.toml` and reloads it on change
+(`Commons/Style.qml`, `watchChanges: true`).
+Not tested: the text size on screen was not measured (owner to confirm on tars), kitty on tars (new windows only),
+and how the sizes look on case and trainerroad.
 
 ## [v1.46.0] - 2026-12-25
 

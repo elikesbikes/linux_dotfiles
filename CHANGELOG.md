@@ -7,6 +7,17 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.46.1] - 2026-12-26
+
+### Fixed
+- Text sizes back to what tars had before commit `af79201` (made on another host the same day): the Omarchy bar
+  `base-size` 15 (was 12) in `.config/omarchy/shell.toml` and kitty `font_size` 11.0 (was 9.0) in
+  `.config/kitty/kitty.conf`. Both files are shared by every desktop, so the smaller sizes reached tars with a pull.
+  Owner: tars is the source of truth.
+
+Tested: on tars the bar re-read `shell.toml` and shows the larger text; every reachable host pulled this commit.
+Not tested: kitty on tars (new windows only), and how the sizes look on case and trainerroad.
+
 ## [v1.46.0] - 2026-12-25
 
 ### Added

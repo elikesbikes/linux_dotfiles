@@ -41,6 +41,9 @@ elif [ "$n_any" -gt "$n_br" ]; then
     reason="mr merge of a non-br/ branch (mcc worktree branches are owner-only)"
 elif printf '%s' "$TEXT" | grep -qE 'merge_requests/[^/[:space:]]+/merge([^[:alnum:]_]|$)'; then
     reason="merge API call"
+elif printf '%s' "$TEXT" | grep -qE 'gitlab-bar' && printf '%s' "$TEXT" | grep -qE '(^|[^[:alnum:]_-])merge[[:space:]]+[0-9]'; then
+    # v1.47.0: the bar widget's helper merges on a `merge <project> <mr> <sha>` line on its stdin (the owner's click).
+    reason="gitlab-bar merge command (the bar's Merge button is the owner's)"
 fi
 
 if [ -n "$reason" ]; then

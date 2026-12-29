@@ -4,6 +4,7 @@
 |---|---|
 | `issue` | Open, close, note and list GitLab issues the same way from every session and host |
 | `mr` | Open, check or (owner only) merge the merge request for a branch (used by `gacp_worktree_done` / `gacp_worktree_merge`) |
+| `gitlab-bar` | Feed and actions for the Omarchy bar widget `ecloaiza.gitlab` (pipelines, waiting jobs, merge requests) |
 | `refresh-gitlab-rocky.sh` | Refresh the GitLab dev replica on rocky from prod on hailmary (see the script header) |
 
 ## issue
@@ -109,3 +110,33 @@ clear message. **Tested 2026-11-22:** hooks (30 + 5 cases); `mr merge` with no t
 reviere !1 and sshtars-ios !1. **Tested 2026-11-21:** the hook (21 cases: 11 blocked, 10 allowed); `mr merge`
 refuses with no terminal. **Not tested yet:** a real merge with `gacp_worktree_merge` (the owner runs
 the first one).
+
+## gitlab-bar (v1.47.0, linux_dotfiles#81)
+
+The helper behind the bar widget `ecloaiza.gitlab` (`.config/omarchy/plugins/ecloaiza.gitlab/`, see its README).
+
+```bash
+gitlab-bar once     # one JSON snapshot, read-only: running, waiting, mrs
+gitlab-bar watch    # what the widget runs: a JSON line per refresh, commands on stdin
+```
+
+- **running:** pipelines that are running or queued, in every project you are a member of.
+- **waiting:** jobs waiting for a manual start in each project's newest pipeline on its default branch that a
+  schedule did not start (older pipelines are superseded), up to 14 days old. `blocking` is false for an optional
+  job (`allow_failure`), which the widget lists apart and does not count.
+- **mrs:** open merge requests; `mergeable` is GitLab's own verdict (tests green, no conflicts, not a draft).
+- **Refresh:** every 120 s, every 20 s while a pipeline runs, and when the widget asks (card opened, right click).
+- **Commands on stdin (the owner's clicks):** `refresh`, `play <project_id> <job_id>`,
+  `merge <project_id> <mr_iid> <sha>`. `play` refuses a job that is no longer waiting. `merge` refuses unless the
+  merge request is open, mergeable and still at `<sha>`, and removes the source branch the way `mr` does. The
+  result is a desktop notification.
+- **Token:** the credential helper, read once when `watch` starts and kept in memory (one Proton Pass read per
+  shell start, not one per refresh).
+- **Audit:** `JOB_PLAYED ... by=owner-bar` (tag `gitlab-bar`) and `MR_MERGED ... by=owner-bar` (tag `gitlab-mr`).
+- **Claude sessions:** `block-owner-merge.sh` refuses a command that names `gitlab-bar` together with a
+  `merge <number>` line. It does not cover `play`: starting a waiting job from a session is not blocked by a hook.
+
+**Tested on tars 2026-12-29:** `once` against the live GitLab (22 projects, about 5 s including the token read);
+`watch` under the Omarchy shell (the snapshot reached the widget); the hook tests.
+**Not tested:** `play` and `merge` against GitLab (each would deploy for real; the owner's first click is the test),
+a start with no token, and any host other than tars.

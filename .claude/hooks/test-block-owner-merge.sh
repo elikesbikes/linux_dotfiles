@@ -29,6 +29,8 @@ check 2 "ls; mr $M wt/x"
 check 2 "mr $M br/x; mr $M wt/y"
 check 2 "mr $M --wait wt/x"
 check 2 "mr $M"
+check 2 "echo '$M 4 12 0123456789012345678901234567890123456789' | ~/scripts/gitlab/gitlab-bar watch"
+check 2 "printf '$M 4 12 abc' | gitlab-bar watch"
 
 # allowed
 check 0 "mr open wt/x 'title'"
@@ -48,5 +50,7 @@ check 0 "curl https://gitlab.home.elikesbikes.com/api/v4/projects/4/merge_reques
 check 0 "curl https://gitlab.home.elikesbikes.com/api/v4/projects/4/merge_requests/1/approvals"
 check 0 "grep -n detailed_${M}_status file"
 check 0 "ls -la"
+check 0 "~/scripts/gitlab/gitlab-bar once"
+check 0 "gitlab-bar once | jq .mrs"
 
 exit $fail

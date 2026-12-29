@@ -7,6 +7,25 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.47.0] - 2026-12-29
+
+### Added
+- Omarchy bar widget `ecloaiza.gitlab` 1.0.0 (`.config/omarchy/plugins/ecloaiza.gitlab/`, linux_dotfiles#81): the
+  GitLab icon with a count of running pipelines, jobs waiting for a manual start and open merge requests. A click
+  opens a card that lists them; a row opens its GitLab page; **Run** starts a waiting job and **Merge** merges a
+  mergeable merge request, each after a second click on **Sure?** within 4 seconds. Optional jobs (the tutorials
+  per-host deploys) are listed apart and not counted. Right click refreshes.
+- `scripts/gitlab/gitlab-bar`: the helper the widget runs (`once`, `watch`); see `scripts/gitlab/README.md`.
+- `block-owner-merge.sh` refuses the helper's merge command from a Claude session (2 new blocked cases, 2 allowed).
+
+Tested: on tars, `gitlab-bar once` against the live GitLab; the widget on the live bar with real data and its card
+(screenshots); loading, failed and busy looks with `omarchy agent look plugin`; `omarchy plugin validate`;
+`test-block-owner-merge.sh` (all pass).
+Not tested: the Run and Merge buttons against GitLab (each deploys for real), a row click opening the browser, the
+merge request section with a real merge request (none was open; only preview data), and case.
+Note: a new or changed plugin service needs `omarchy restart shell`; saving the file was not enough on tars.
+Closes #81.
+
 ## [v1.46.1] - 2026-12-26
 
 ### Fixed

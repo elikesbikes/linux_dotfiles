@@ -1,0 +1,23 @@
+{
+  "title": "GitLab",
+  "tooltip.loading": "GitLab: loading",
+  "tooltip.failed": "GitLab: no answer",
+  "tooltip.idle": "GitLab: nothing running or waiting",
+  "tooltip.busy": "GitLab: %1 running, %2 waiting for you, %3 merge requests",
+  "state.loading": "Loading…",
+  "state.failed": "GitLab did not answer",
+  "state.empty": "Nothing running, nothing waiting.",
+  "section.running": "Running",
+  "section.waiting": "Waiting for you",
+  "section.mrs": "Merge requests",
+  "section.optional": "Optional jobs",
+  "action.run": "Run",
+  "action.merge": "Merge",
+  "action.confirm": "Sure?",
+  "action.refresh": "Refresh",
+  "action.open": "Open GitLab",
+  "row.more": "%1 more in GitLab",
+  "age.minutes": "%1m",
+  "age.hours": "%1h",
+  "age.days": "%1d"
+}

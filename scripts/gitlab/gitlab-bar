@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""gitlab-bar - feed for the Omarchy bar widget `ecloaiza.gitlab` (pipelines, waiting jobs, merge requests).
+
+  gitlab-bar once     print one JSON snapshot and exit (read-only; for tests)
+  gitlab-bar watch    print one JSON line per refresh, for as long as stdin stays open.
+                      The widget's service starts this once and writes commands to its stdin:
+                        refresh
+                        play  <project_id> <job_id>          start a job that waits for a manual start
+                        merge <project_id> <mr_iid> <sha>    merge an open merge request (pinned to <sha>)
+
+A snapshot has three lists:
+  running  pipelines that are running or queued
+  waiting  jobs waiting for a manual start in each project's newest non-scheduled pipeline on its
+           default branch (older pipelines are superseded), no older than MAX_AGE_DAYS
+           (`blocking` is false for an optional job, one the pipeline does not wait for)
+  mrs      open merge requests
+
+Token: the GitLab credential helper (`git credential fill`), read once at start and kept in memory.
+`play` and `merge` are the owner's click in the bar. Both deploy, so both are logged to syslog
+(`JOB_PLAYED`, tag `gitlab-bar`; `MR_MERGED ... by=owner-bar`, tag `gitlab-mr`) and a Claude session
+may not send them: ~/.claude/hooks/block-owner-merge.sh refuses a command naming this script and merge.
+"""
+import concurrent.futures
+import datetime
+import json
+import select
+import subprocess
+import sys
+import syslog
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+HOST = "gitlab.home.elikesbikes.com"
+API = f"https://{HOST}/api/v4"
+INTERVAL_IDLE = 120      # seconds between refreshes when nothing is running
+INTERVAL_BUSY = 20       # ... while a pipeline is running
+MAX_AGE_DAYS = 14        # a waiting job older than this is not shown
+ACTIVE = ("running", "pending", "created", "preparing", "waiting_for_resource")
+TOKEN = None
+
+
+class ApiError(Exception):
+    pass
+
+
+def token():
+    try:
+        out = subprocess.run(["git", "credential", "fill"], input=f"protocol=https\nhost={HOST}\n\n",
+                             capture_output=True, text=True, timeout=90, check=True).stdout
+    except (subprocess.SubprocessError, OSError) as err:
+        raise ApiError(f"no GitLab credential ({type(err).__name__})")
+    for line in out.splitlines():
+        if line.startswith("password="):
+            return line[len("password="):]
+    raise ApiError("the credential helper returned no token")
+
+
+def call(method, path, data=None):
+    global TOKEN
+    TOKEN = TOKEN or token()
+    req = urllib.request.Request(f"{API}{path}", method=method,
+                                 data=json.dumps(data).encode() if data is not None else None,
+                                 headers={"PRIVATE-TOKEN": TOKEN, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read(4_000_000) or b"null")
+    except urllib.error.HTTPError as err:
+        raise ApiError(f"HTTP {err.code} on {method} {path.split('?')[0]}")
+    except (urllib.error.URLError, TimeoutError, OSError) as err:
+        raise ApiError(f"cannot reach {HOST} ({getattr(err, 'reason', err)})")
+    except ValueError:
+        raise ApiError(f"bad answer from {HOST}")
+
+
+def text(value, limit=120):
+    """Bound a string from GitLab before it goes to the bar."""
+    return " ".join(str(value or "").split())[:limit]
+
+
+def url(value):
+    value = str(value or "")
+    return value if value.startswith(f"https://{HOST}/") and len(value) < 500 else ""
+
+
+def epoch(stamp):
+    try:
+        return int(datetime.datetime.fromisoformat(str(stamp).replace("Z", "+00:00")).timestamp())
+    except (ValueError, TypeError):
+        return 0
+
+
+def project_state(proj):
+    """Running pipelines and waiting jobs of one project. A project without CI gives nothing."""
+    pid, name = proj["id"], text(proj.get("path"), 60)
+    try:
+        pipes = call("GET", f"/projects/{pid}/pipelines?per_page=15")
+    except ApiError as err:
+        if "HTTP 403" in str(err) or "HTTP 404" in str(err):
+            return [], []
+        raise
+    running = [{"project": name, "id": p["id"], "status": text(p.get("status"), 30), "ref": text(p.get("ref"), 60),
+                "url": url(p.get("web_url")), "at": epoch(p.get("created_at"))}
+               for p in pipes if p.get("status") in ACTIVE]
+    waiting = []
+    newest = next((p for p in pipes if p.get("source") != "schedule" and p.get("ref") == proj.get("default_branch")), None)
+    if newest and time.time() - epoch(newest.get("created_at")) < MAX_AGE_DAYS * 86400:
+        jobs = call("GET", f"/projects/{pid}/pipelines/{newest['id']}/jobs?scope[]=manual&per_page=20")
+        waiting = [{"project": name, "pid": pid, "job": j["id"], "name": text(j.get("name"), 60),
+                    "ref": text(newest.get("ref"), 60), "pipeline": newest["id"], "url": url(j.get("web_url")),
+                    "at": epoch(j.get("created_at")), "blocking": not j.get("allow_failure")}
+                   for j in jobs if j.get("status") == "manual"]
+    return running, waiting
+
+
+def snapshot():
+    try:
+        projects = call("GET", "/projects?membership=true&archived=false&simple=true&per_page=100")
+        running, waiting = [], []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            for run, wait in pool.map(project_state, projects):
+                running += run
+                waiting += wait
+        mrs = []
+        for m in call("GET", "/merge_requests?state=opened&scope=all&per_page=50&with_merge_status_recheck=true"):
+            full = str((m.get("references") or {}).get("full") or "")
+            mrs.append({"project": text(full.split("!")[0].split("/")[-1], 60), "pid": m["project_id"], "iid": m["iid"],
+                        "title": text(m.get("title")), "branch": text(m.get("source_branch"), 60),
+                        "status": text(m.get("detailed_merge_status"), 40),
+                        "mergeable": m.get("detailed_merge_status") == "mergeable" and not m.get("draft"),
+                        "sha": text(m.get("sha"), 40), "url": url(m.get("web_url")), "at": epoch(m.get("created_at"))})
+        for rows in (running, waiting, mrs):
+            rows.sort(key=lambda r: -r["at"])
+        return {"ok": True, "at": int(time.time()), "running": running[:30], "waiting": waiting[:30], "mrs": mrs[:30]}
+    except ApiError as err:
+        return {"ok": False, "at": int(time.time()), "error": text(err, 200), "running": [], "waiting": [], "mrs": []}
+
+
+def log(tag, msg):
+    syslog.openlog(tag, 0, syslog.LOG_LOCAL0)
+    syslog.syslog(syslog.LOG_INFO, msg)
+    syslog.closelog()
+
+
+def notify(title, body):
+    try:
+        subprocess.run(["omarchy-notification-send", title, body], timeout=10, check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (subprocess.SubprocessError, OSError):
+        pass
+
+
+def ident(value):
+    if not value.isdigit() or len(value) > 12:
+        raise ApiError("bad id")
+    return int(value)
+
+
+def play(pid, job_id):
+    job = call("GET", f"/projects/{pid}/jobs/{job_id}")
+    proj = call("GET", f"/projects/{pid}?simple=true")
+    if job.get("status") != "manual":
+        raise ApiError(f"{text(job.get('name'), 60)} is not waiting any more ({text(job.get('status'), 30)})")
+    call("POST", f"/projects/{pid}/jobs/{job_id}/play")
+    log("gitlab-bar", f"JOB_PLAYED: project={proj.get('path_with_namespace')} job={job_id} name={job.get('name')} "
+                      f"pipeline={(job.get('pipeline') or {}).get('id')} by=owner-bar")
+    return f"Started {text(job.get('name'), 60)} in {text(proj.get('path'), 60)}"
+
+
+def merge(pid, iid, sha):
+    mr = call("GET", f"/projects/{pid}/merge_requests/{iid}")
+    proj = call("GET", f"/projects/{pid}?simple=true")
+    status = mr.get("detailed_merge_status")
+    if mr.get("state") != "opened":
+        raise ApiError(f"!{iid} is {text(mr.get('state'), 20)}, not open")
+    if mr.get("sha") != sha:
+        raise ApiError(f"!{iid} changed since the bar showed it; look again")
+    if status != "mergeable" or mr.get("draft"):
+        raise ApiError(f"!{iid} cannot be merged yet ({text(status, 40)})")
+    # sha pins the merge to what the bar showed, the same way scripts/gitlab/mr does.
+    done = call("PUT", f"/projects/{pid}/merge_requests/{iid}/merge", {"sha": sha, "should_remove_source_branch": True})
+    log("gitlab-mr", f"MR_MERGED: project={proj.get('path_with_namespace')} mr=!{iid} branch={mr.get('source_branch')} "
+                     f"sha={sha[:12]} by=owner-bar")
+    if done.get("state") != "merged":
+        raise ApiError(f"!{iid} is {text(done.get('state'), 20)} after the merge call")
+    return f"Merged !{iid} in {text(proj.get('path'), 60)}"
+
+
+def command(line):
+    """Run one stdin command. True when a refresh should follow."""
+    parts = line.split()
+    if not parts:
+        return False
+    try:
+        if parts[0] == "refresh" and len(parts) == 1:
+            return True
+        if parts[0] == "play" and len(parts) == 3:
+            notify("GitLab", play(ident(parts[1]), ident(parts[2])))
+        elif parts[0] == "merge" and len(parts) == 4 and len(parts[3]) == 40 and parts[3].isalnum():
+            notify("GitLab", merge(ident(parts[1]), ident(parts[2]), parts[3]))
+        else:
+            return False
+    except ApiError as err:
+        notify("GitLab: not done", text(err, 200))
+    return True
+
+
+def emit(snap):
+    sys.stdout.write(json.dumps(snap, separators=(",", ":")) + "\n")
+    sys.stdout.flush()
+
+
+def watch():
+    buffer = ""
+    while True:
+        snap = snapshot()
+        emit(snap)
+        deadline = time.time() + (INTERVAL_BUSY if snap["running"] else INTERVAL_IDLE)
+        refresh = False
+        while not refresh and time.time() < deadline:
+            ready, _, _ = select.select([sys.stdin], [], [], max(0.0, deadline - time.time()))
+            if not ready:
+                break
+            chunk = sys.stdin.buffer.raw.read(4096)
+            if not chunk:
+                return 0          # the shell closed stdin: it is gone or reloading
+            buffer = (buffer + chunk.decode(errors="replace"))[-4096:]
+            while "\n" in buffer:
+                line, buffer = buffer.split("\n", 1)
+                refresh = command(line) or refresh
+
+
+def main(argv):
+    if argv == ["once"]:
+        snap = snapshot()
+        emit(snap)
+        return 0 if snap["ok"] else 1
+    if argv == ["watch"]:
+        try:
+            return watch()
+        except (BrokenPipeError, KeyboardInterrupt):
+            return 0
+    sys.stderr.write(__doc__)
+    return 0 if argv in (["-h"], ["--help"]) else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

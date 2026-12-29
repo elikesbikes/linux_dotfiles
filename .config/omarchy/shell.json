@@ -102,6 +102,9 @@
           "id": "ecloaiza.tray"
         },
         {
+          "id": "ecloaiza.gitlab"
+        },
+        {
           "baseUrl": "https://uptime.home.elikesbikes.com",
           "id": "io.github.p145085.uptime-kuma",
           "slug": "omarchy"
@@ -123,8 +126,5 @@
       "id": "io.voxtype.settings"
     }
   ],
-  "version": 1,
-  "disabledPlugins": [
-    "omarchy.background"
-  ]
+  "version": 1
 }

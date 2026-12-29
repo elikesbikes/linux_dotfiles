@@ -7,6 +7,13 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.49.1] - 2026-12-29
+
+### Changed
+- Docs only: the GitLab and Repos bar widgets are now on case too (`scripts/gitlab/README.md`). No code change.
+  On case over SSH, `omarchy bar put` needs `OMARCHY_PATH=/usr/share/omarchy` set by hand (a non-login shell has
+  none). linux_dotfiles#83 stays open: case's uncommitted `shell.toml` still stops `gpull_dotfiles` there.
+
 ## [v1.49.0] - 2026-12-29
 
 ### Added

@@ -140,9 +140,11 @@ gitlab-bar watch    # what the widget runs: a JSON line per refresh, commands on
 **Tested on tars 2026-12-29:** `once` against the live GitLab (22 projects, about 5 s including the token read);
 `watch` under the Omarchy shell (the snapshot reached the widget); the hook tests.
 **Not tested:** `play` and `merge` against GitLab (each would deploy for real; the owner's first click is the test),
-a start with no token, and case.
+a start with no token.
 **Tested on trainerroad 2026-12-29:** `once` (its own token, about 7 s) and the widget with its card on the live bar
 (screenshot, a brave-extensions pipeline shown as running).
+**Tested on case 2026-12-29:** `once` (its own token; 6 waiting jobs, no merge requests) and the widget on the live
+bar after `omarchy restart shell` (screenshot of the bar only; the card was not opened).
 
 ## repos-bar (v1.49.0, linux_dotfiles#82, #84)
 
@@ -186,3 +188,6 @@ fast-forward from GitLab, it then read `ok`); `push` from a scratch clone to a s
 arrived); `can_push` false with another `PUSH_HOST`; `push` of a checkout that is not ahead and `pull /etc` did
 nothing; both syslog lines. **Not tested:** a push to a real server, a pull that git refuses (local changes in
 the way), and the buttons clicked with the mouse.
+
+**On case 2026-12-29:** `once` runs (`host` case, no favourites picked yet) and the widget is on the live bar; the
+card was not opened there.

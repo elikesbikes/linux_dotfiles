@@ -139,4 +139,6 @@ gitlab-bar watch    # what the widget runs: a JSON line per refresh, commands on
 **Tested on tars 2026-12-29:** `once` against the live GitLab (22 projects, about 5 s including the token read);
 `watch` under the Omarchy shell (the snapshot reached the widget); the hook tests.
 **Not tested:** `play` and `merge` against GitLab (each would deploy for real; the owner's first click is the test),
-a start with no token, and any host other than tars.
+a start with no token, and case.
+**Tested on trainerroad 2026-12-29:** `once` (its own token, about 7 s) and the widget with its card on the live bar
+(screenshot, a brave-extensions pipeline shown as running).

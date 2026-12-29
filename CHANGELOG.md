@@ -7,6 +7,15 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.47.1] - 2026-12-29
+
+### Changed
+- Docs only: the GitLab bar widget `ecloaiza.gitlab` is now also on trainerroad (pull, `omarchy restart shell`; its
+  bar config is the shared `shell.json`, so no `omarchy bar put` was needed there).
+
+Tested: on trainerroad, `gitlab-bar once` with the host's own token and the card on the live bar (screenshot).
+Not tested: Run and Merge (as in v1.47.0), and case.
+
 ## [v1.47.0] - 2026-12-29
 
 ### Added

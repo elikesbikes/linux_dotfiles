@@ -7,6 +7,14 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.52.0] - 2026-12-29
+
+### Changed
+- Repos bar widget `ecloaiza.repos` 1.3.0 (linux_dotfiles#88): **Overwrite** is now **Replace**. It is offered on
+  any favourite with changed tracked files or unpushed commits (not only when it is behind), and it asks in the
+  card first, saying what will be stashed and what will be dropped, with **Replace** and **Cancel**. `repos-bar`
+  rows gained `changed`.
+
 ## [v1.51.0] - 2026-12-29
 
 ### Changed

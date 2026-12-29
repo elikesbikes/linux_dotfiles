@@ -17,10 +17,12 @@ each computer keeps its own list.
 - **Push (tars only):** shown on a favourite with commits to push that is not behind. Click, then **Sure?** within
   4 seconds. It is a plain `git push` of the checked-out branch: nothing is committed and none of the gacp extras
   run. A push to `main` deploys where a pipeline deploys on push.
-- **Overwrite:** shown in the urgent colour on a favourite that is behind and has changed tracked files or
-  unpushed commits here. Click, then **Sure?** within 4 seconds. It fetches and makes the branch match the server.
-  Changed tracked files go into `git stash` first (`git stash pop` in the checkout brings them back); unpushed
-  commits leave the branch (the old head is in the notification and in syslog). Untracked files stay.
+- **Replace:** shown in the urgent colour on a favourite with changed tracked files or commits that were never
+  pushed, whether or not it is behind. A click opens a question in the card: "Replace <repo> on <computer> with the
+  server's copy?", with what will happen to the local work, and **Replace** / **Cancel**. Replace fetches and makes
+  the branch match the server. Changed tracked files go into `git stash` first (`git stash pop` in the checkout
+  brings them back); unpushed commits leave the branch (the old head is in the notification and in syslog).
+  Untracked files stay. Closing the card cancels the question.
 - **Pick repos:** lists every git checkout under `~/devops`. Click one to star or unstar it, then **Done**.
 - **Right click:** refresh now. Otherwise it refreshes every 5 minutes.
 - From a terminal: `omarchy-shell shell summon ecloaiza.repos ''` opens the card.
@@ -36,6 +38,7 @@ Colours and fonts are the Omarchy theme's, like every bar widget. Strings are in
 
 | Version | Date | Change |
 |---|---|---|
+| 1.3.0 | 2026-12-29 | Overwrite is now Replace: asks in the card first, offered for any local change (linux_dotfiles#88) |
 | 1.2.0 | 2026-12-29 | Overwrite button: pull and drop local changes (linux_dotfiles#85) |
 | 1.1.0 | 2026-12-29 | Pull button; Push button on tars only (linux_dotfiles#84) |
 | 1.0.0 | 2026-12-29 | First version (linux_dotfiles#82) |

@@ -23,9 +23,16 @@ BarWidget {
 
   property bool popupOpen: false
   property bool picking: false
-  property string armed: ""      // path whose Push or Overwrite button waits for its second click
+  property string armed: ""      // path whose Push button waits for its second click
+  property string asking: ""     // path the card is asking about: replace it with the server's copy?
   property string busy: ""       // path being pulled or pushed, until the next answer arrives
-  onSnapChanged: busy = ""
+  onSnapChanged: { busy = ""; if (asking !== "" && !askedRepo) asking = "" }
+  // The favourite being asked about, or null once it has nothing to replace any more.
+  readonly property var askedRepo: {
+    for (var i = 0; i < favorites.length; i++)
+      if (favorites[i].path === asking && favorites[i].can_overwrite === true) return favorites[i]
+    return null
+  }
   readonly property bool opened: popupOpen
 
   function close() { popupOpen = false }
@@ -63,14 +70,11 @@ BarWidget {
     if (root.service) root.service.push(path)
   }
 
-  // Overwrite drops local work, so it takes a second click too. A row never has both Push and Overwrite.
-  function overwrite(path) {
-    if (root.armed !== path) {
-      root.armed = path
-      disarm.restart()
-      return
-    }
-    root.armed = ""
+  // Replace drops local work, so the card asks first and says what goes where.
+  function replaceAsked() {
+    var path = root.asking
+    root.asking = ""
+    if (path === "") return
     root.busy = path
     if (root.service) root.service.overwrite(path)
   }
@@ -79,6 +83,7 @@ BarWidget {
 
   onPopupOpenChanged: {
     root.armed = ""
+    root.asking = ""
     if (popupOpen) { if (root.service) root.service.refresh() }
     else root.picking = false
   }
@@ -246,17 +251,65 @@ BarWidget {
                   enabled: root.busy !== path
                   anchors.verticalCenter: parent.verticalCenter
                   bordered: true
-                  active: root.armed === path
+                  active: root.asking === path
                   verticalPadding: Style.space(2)
                   foreground: Commons.Color.urgent
                   fontSize: Style.font.caption
-                  text: root.busy === path ? strings.t("action.busy")
-                    : root.armed === path ? strings.t("action.confirm")
-                    : strings.t("action.overwrite")
-                  onClicked: root.overwrite(path)
+                  text: root.busy === path ? strings.t("action.busy") : strings.t("action.replace")
+                  onClicked: root.asking = root.asking === path ? "" : path
                 }
               }
             }
+          }
+        }
+      }
+
+      // The question before a replace: what is asked, what happens to the local work, and the two answers.
+      Column {
+        visible: !root.picking && root.askedRepo !== null
+        width: parent.width
+        topPadding: Style.space(8)
+        bottomPadding: Style.space(4)
+        leftPadding: Style.space(6)
+        spacing: Style.space(4)
+
+        Plain {
+          width: parent.width - Style.space(12)
+          font.bold: true
+          color: Commons.Color.urgent
+          wrapMode: Text.Wrap
+          maximumLineCount: 3
+          text: root.askedRepo ? strings.t("ask.question").arg(String(root.askedRepo.name)).arg(String(root.snap.host || "")) : ""
+        }
+        Plain {
+          visible: root.askedRepo !== null && Number(root.askedRepo.changed) > 0
+          width: parent.width - Style.space(12)
+          wrapMode: Text.Wrap
+          maximumLineCount: 2
+          text: root.askedRepo ? strings.tn("ask.changed", Number(root.askedRepo.changed)).arg(Commons.I18n.formatNumber(Number(root.askedRepo.changed))) : ""
+        }
+        Plain {
+          visible: root.askedRepo !== null && Number(root.askedRepo.ahead) > 0
+          width: parent.width - Style.space(12)
+          wrapMode: Text.Wrap
+          maximumLineCount: 2
+          text: root.askedRepo ? strings.tn("ask.ahead", Number(root.askedRepo.ahead)).arg(Commons.I18n.formatNumber(Number(root.askedRepo.ahead))) : ""
+        }
+        Row {
+          spacing: Style.space(6)
+          Button {
+            bordered: true
+            text: strings.t("action.replace")
+            foreground: Commons.Color.urgent
+            fontSize: Style.font.caption
+            onClicked: root.replaceAsked()
+          }
+          Button {
+            bordered: true
+            text: strings.t("action.cancel")
+            foreground: Commons.Color.popups.text
+            fontSize: Style.font.caption
+            onClicked: root.asking = ""
           }
         }
       }

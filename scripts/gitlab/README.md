@@ -203,5 +203,12 @@ file was still there, the old commit was still in the object store, the syslog l
 and a second `overwrite` did nothing; behind with only an untracked file reads `can_overwrite` false.
 **Not tested:** a fetch that fails (offline, private GitHub repo), a real repo, the button clicked with the mouse.
 
+**Replace (v1.52.0, linux_dotfiles#88):** the widget calls the button **Replace** and asks in the card before it
+sends `overwrite`. `can_overwrite` is now true for any favourite whose branch is on the server and that has
+changed tracked files or unpushed commits, behind or not; `changed` is the number of tracked files changed.
+**Tested on tars 2026-12-29:** `overwrite` on a scratch clone that was not behind and had 1 edited file: the edit
+went to the stash, the untracked file stayed; the Replace button on the live card (screenshot).
+**Not tested:** the question itself on screen and its two buttons (no way to click from a session).
+
 **On case 2026-12-29:** `once` runs (`host` case, no favourites picked yet) and the widget is on the live bar; the
 card was not opened there.

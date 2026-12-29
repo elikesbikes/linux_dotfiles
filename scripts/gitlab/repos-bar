@@ -22,7 +22,8 @@ For each favourite, without fetching and without touching the checkout:
   state    ok | behind | ahead | diverged | dirty | local (branch is not on the server) | unknown | missing
   can_pull behind and nothing unpushed, so a fast-forward pull can bring it up to date
   can_push on PUSH_HOST only: commits to push and not behind
-  can_overwrite  behind, with changed tracked files or unpushed commits here
+  changed  tracked files changed (what `overwrite` would stash)
+  can_overwrite  the branch is on the server, and there are changed tracked files or unpushed commits here
 
 `pull` and `push` are the owner's clicks in the bar. Each is logged to syslog (tag `repos-bar`) and answers with
 a desktop notification. A pull that is not a plain fast-forward is refused by git and changes nothing. A push
@@ -188,7 +189,7 @@ def server_head(path, url, branch, base):
 def inspect(path):
     row = {"path": path, "name": text(os.path.basename(path), 60), "branch": "", "dirty": 0, "ahead": 0, "behind": 0,
            "state": "unknown", "note": "", "remote": "", "can_pull": False, "can_push": False,
-           "can_overwrite": False}
+           "changed": 0, "can_overwrite": False}
     if not os.path.isdir(os.path.join(path, ".git")):
         row.update(state="missing", note="not a git checkout any more")
         return row
@@ -230,8 +231,8 @@ def inspect(path):
                     else "dirty" if row["dirty"] else "ok")
     row["can_pull"] = row["state"] == "behind"
     row["can_push"] = row["state"] == "ahead" and socket.gethostname() == PUSH_HOST
-    tracked_changes = any(not line.startswith("??") for line in status.splitlines())
-    row["can_overwrite"] = bool(behind) and bool(row["ahead"] or tracked_changes)
+    row["changed"] = sum(1 for line in status.splitlines() if not line.startswith("??"))
+    row["can_overwrite"] = bool(row["ahead"] or row["changed"])
     return row
 
 

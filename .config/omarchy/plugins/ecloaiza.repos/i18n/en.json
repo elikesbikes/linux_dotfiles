@@ -25,7 +25,17 @@
   "pick.hint": "Click a repo to add or remove it. Saved on this computer only.",
   "action.pull": "Pull",
   "action.push": "Push",
-  "action.overwrite": "Overwrite",
+  "action.replace": "Replace",
+  "action.cancel": "Cancel",
+  "ask.question": "Replace %1 on %2 with the server's copy?",
+  "ask.changed": {
+    "one": "%1 changed file goes into git stash.",
+    "other": "%1 changed files go into git stash."
+  },
+  "ask.ahead": {
+    "one": "%1 commit that was never pushed leaves the branch.",
+    "other": "%1 commits that were never pushed leave the branch."
+  },
   "action.confirm": "Sure?",
   "action.busy": "…"
 }

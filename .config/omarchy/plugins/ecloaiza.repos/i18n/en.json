@@ -4,7 +4,10 @@
   "tooltip.loading": "Repos: loading",
   "tooltip.none": "Repos: no favourites picked on this computer",
   "tooltip.ok": "Repos: all in sync",
-  "tooltip.off": { "one": "Repos: %1 needs attention", "other": "Repos: %1 need attention" },
+  "tooltip.off": {
+    "one": "Repos: %1 needs attention",
+    "other": "Repos: %1 need attention"
+  },
   "state.loading": "Loading…",
   "state.none": "No favourites on this computer yet. Use Pick repos.",
   "state.ok": "in sync",
@@ -19,5 +22,9 @@
   "action.pick": "Pick repos",
   "action.done": "Done",
   "action.refresh": "Refresh",
-  "pick.hint": "Click a repo to add or remove it. Saved on this computer only."
+  "pick.hint": "Click a repo to add or remove it. Saved on this computer only.",
+  "action.pull": "Pull",
+  "action.push": "Push",
+  "action.confirm": "Sure?",
+  "action.busy": "…"
 }

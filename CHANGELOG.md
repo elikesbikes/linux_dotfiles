@@ -7,6 +7,21 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.49.0] - 2026-12-29
+
+### Added
+- Repos bar widget `ecloaiza.repos` 1.1.0 (linux_dotfiles#84): a **Pull** button on a favourite that is behind
+  (fast-forward only), and on tars only a **Push** button on a favourite with commits to push (second click on
+  **Sure?** within 4 seconds). `repos-bar` gained `pull <path>` and `push <path>`; details and limits in
+  `scripts/gitlab/README.md`. Push is plain `git push`: no commit, no gacp extras, and a push to `main` deploys
+  where a pipeline deploys on push.
+
+Tested: on tars, pull and push through the helper on scratch clones (see the README section); the card on the live
+bar showing Pull on a behind favourite and Push on an ahead one (screenshot); `omarchy plugin validate`.
+Not tested: the buttons clicked with the mouse, a push to a real server, a refused pull, trainerroad beyond the
+helper answering (no Push there by design).
+Closes #84.
+
 ## [v1.48.0] - 2026-12-29
 
 ### Added

@@ -144,13 +144,14 @@ a start with no token, and case.
 **Tested on trainerroad 2026-12-29:** `once` (its own token, about 7 s) and the widget with its card on the live bar
 (screenshot, a brave-extensions pipeline shown as running).
 
-## repos-bar (v1.48.0, linux_dotfiles#82)
+## repos-bar (v1.49.0, linux_dotfiles#82, #84)
 
 The helper behind the bar widget `ecloaiza.repos` (`.config/omarchy/plugins/ecloaiza.repos/`, see its README).
 
 ```bash
 repos-bar once     # one JSON snapshot, read-only: favorites (with their state) and all (checkouts to pick from)
-repos-bar watch    # what the widget runs: a JSON line per refresh, commands on stdin (refresh, fav <path>, unfav <path>)
+repos-bar watch    # what the widget runs: a JSON line per refresh, commands on stdin
+                   # (refresh, fav <path>, unfav <path>, pull <path>, push <path>)
 ```
 
 - **Favourites are per computer:** `~/.config/repos-bar/favorites.json`, a list of checkout paths, in no repo.
@@ -159,7 +160,16 @@ repos-bar watch    # what the widget runs: a JSON line per refresh, commands on 
 - **What it reports per favourite:** branch, `dirty` (changed or untracked files), `ahead` (commits not pushed),
   `behind` (commits on the server that are not here; `-1` = behind, count unknown) and a `state`:
   `ok`, `behind`, `ahead`, `diverged`, `dirty`, `local` (the branch is not on the server), `unknown`, `missing`.
-- **No fetch, nothing changed in the checkout.** The server's branch head comes from the GitLab API when the remote
+- **Pull (v1.49.0):** `pull <path>` runs `git pull --ff-only <remote> <branch>` on a favourite that is behind with
+  nothing unpushed (`can_pull`). Anything that is not a plain fast-forward is refused by git and changes nothing.
+- **Push (v1.49.0), tars only:** `push <path>` runs `git push <remote> <branch>` on a favourite that has commits to
+  push and is not behind (`can_push`, true only when the hostname is `PUSH_HOST` = tars, the source of truth). It
+  sends the commits as they are: it commits nothing, and it runs none of the gacp extras (no sync to rocky and
+  hailmary, no version tag, no merge request). **A push to `main` deploys wherever a pipeline deploys on push**
+  (mcc to rocky, an iOS app to TestFlight); the repo rules about branches and merge requests still apply to you.
+- Both re-check the checkout first, are logged to syslog (`REPO_PULLED` / `REPO_PUSHED ... by=owner-bar`, tag
+  `repos-bar`) and answer with a desktop notification. Only a favourite can be pulled or pushed.
+- **Reading never fetches and never changes the checkout.** The server's branch head comes from the GitLab API when the remote
   is on gitlab.home.elikesbikes.com (one token for all repos: the credential helper, read once and kept in memory),
   and from an anonymous `git ls-remote` for any other remote. So a GitHub repo shows "behind" without a count, and a
   private GitHub repo reads `unknown`.
@@ -171,3 +181,8 @@ repos-bar watch    # what the widget runs: a JSON line per refresh, commands on 
 path); a scratch clone set 3 commits back read `behind 3`, and with a local commit and a new file `diverged`
 (ahead 1, behind 3, dirty 1); `fav`, `unfav` and a refused `fav /etc` through `watch`.
 **Not tested:** a private GitHub repo, a checkout on a branch other than main, a force-pushed server branch.
+**Tested on tars 2026-12-29 (v1.49.0):** `pull` on a scratch clone of brave-extensions set 3 commits back (a real
+fast-forward from GitLab, it then read `ok`); `push` from a scratch clone to a scratch bare repo (the commit
+arrived); `can_push` false with another `PUSH_HOST`; `push` of a checkout that is not ahead and `pull /etc` did
+nothing; both syslog lines. **Not tested:** a push to a real server, a pull that git refuses (local changes in
+the way), and the buttons clicked with the mouse.

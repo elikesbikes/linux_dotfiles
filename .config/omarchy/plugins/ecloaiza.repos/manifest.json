@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "ecloaiza.repos",
   "name": "Repos",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "ecloaiza",
   "license": "MIT",
   "description": "This computer's favourite git checkouts and whether they are in sync with their server: behind, ahead, diverged, uncommitted changes.",

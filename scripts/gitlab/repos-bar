@@ -7,6 +7,8 @@
                        refresh
                        fav   <path>     add a checkout to this computer's favourites
                        unfav <path>     remove it
+                       pull  <path>     fast-forward a favourite that is behind (`git pull --ff-only`)
+                       push  <path>     push a favourite's commits; only on PUSH_HOST (tars, the source of truth)
 
 Favourites are per computer: ~/.config/repos-bar/favorites.json (a list of checkout paths, not in any repo).
 Checkouts offered for picking: every git checkout up to four folders deep under ~/devops (worktrees left out).
@@ -17,6 +19,12 @@ For each favourite, without fetching and without touching the checkout:
   ahead    commits here that the remote-tracking branch does not have
   behind   commits on the server that are not here; -1 = behind, count unknown
   state    ok | behind | ahead | diverged | dirty | local (branch is not on the server) | unknown | missing
+  can_pull behind and nothing unpushed, so a fast-forward pull can bring it up to date
+  can_push on PUSH_HOST only: commits to push and not behind
+
+`pull` and `push` are the owner's clicks in the bar. Each is logged to syslog (tag `repos-bar`) and answers with
+a desktop notification. A pull that is not a plain fast-forward is refused by git and changes nothing. A push
+sends the commits of the checked-out branch as they are: it commits nothing and runs none of the gacp extras.
 
 The server's branch head comes from the GitLab API for a remote on gitlab.home.elikesbikes.com (one token for
 every repo: the credential helper, read once and kept in memory), and from an anonymous `git ls-remote` for any
@@ -30,6 +38,7 @@ import select
 import socket
 import subprocess
 import sys
+import syslog
 import time
 import urllib.error
 import urllib.parse
@@ -38,6 +47,7 @@ import urllib.request
 HOST = "gitlab.home.elikesbikes.com"
 API = f"https://{HOST}/api/v4"
 INTERVAL = 300
+PUSH_HOST = "tars"      # pushing from the bar is offered on this computer only
 ROOT = os.path.expanduser("~/devops")
 FAVORITES = os.environ.get("REPOS_BAR_FAVORITES") or os.path.expanduser("~/.config/repos-bar/favorites.json")
 TOKEN = None
@@ -170,7 +180,7 @@ def server_head(path, url, branch, base):
 
 def inspect(path):
     row = {"path": path, "name": text(os.path.basename(path), 60), "branch": "", "dirty": 0, "ahead": 0, "behind": 0,
-           "state": "unknown", "note": ""}
+           "state": "unknown", "note": "", "remote": "", "can_pull": False, "can_push": False}
     if not os.path.isdir(os.path.join(path, ".git")):
         row.update(state="missing", note="not a git checkout any more")
         return row
@@ -191,6 +201,7 @@ def inspect(path):
     if not name:
         row.update(state="local", note="no remote")
         return row
+    row["remote"] = text(name, 60)
     tracking = git(path, "rev-parse", "--verify", "-q", f"refs/remotes/{name}/{branch}")
     base = (git(path, "merge-base", "HEAD", tracking) if tracking else None) or head
     row["ahead"] = int(git(path, "rev-list", "--count", f"{base}..HEAD") or 0)
@@ -209,7 +220,45 @@ def inspect(path):
     row["behind"] = behind
     row["state"] = ("diverged" if behind and row["ahead"] else "behind" if behind else "ahead" if row["ahead"]
                     else "dirty" if row["dirty"] else "ok")
+    row["can_pull"] = row["state"] == "behind"
+    row["can_push"] = row["state"] == "ahead" and socket.gethostname() == PUSH_HOST
     return row
+
+
+def notify(title, body):
+    try:
+        subprocess.run(["omarchy-notification-send", title, body], timeout=10, check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (subprocess.SubprocessError, OSError):
+        pass
+
+
+def sync(verb, path):
+    """Pull or push one favourite, the way the bar last saw it. Re-checks first; git does the refusing."""
+    if path not in favorites():
+        return
+    row = inspect(path)
+    name = row["name"]
+    if not row["can_" + verb]:
+        notify(f"Repos: {name} not {verb}ed", f"It is {row['state']} now, so there is nothing to {verb}.")
+        return
+    args = (["pull", "--ff-only", row["remote"], row["branch"]] if verb == "pull"
+            else ["push", row["remote"], row["branch"]])
+    try:
+        done = subprocess.run(["git", "-C", path, *args], capture_output=True, text=True, timeout=180,
+                              env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+        ok, detail = done.returncode == 0, (done.stderr or done.stdout).strip().splitlines()
+    except (subprocess.SubprocessError, OSError) as err:
+        ok, detail = False, [type(err).__name__]
+    syslog.openlog("repos-bar", 0, syslog.LOG_LOCAL0)
+    syslog.syslog(syslog.LOG_INFO, f"REPO_{'PULLED' if verb == 'pull' else 'PUSHED'}: path={path} branch={row['branch']} "
+                                   f"remote={row['remote']} outcome={'ok' if ok else 'failed'} by=owner-bar")
+    syslog.closelog()
+    if ok:
+        count = row["behind"] if verb == "pull" else row["ahead"]
+        notify(f"Repos: {name} {verb}ed", f"{row['branch']}: {count} commits" if count > 0 else row["branch"])
+    else:
+        notify(f"Repos: {name} not {verb}ed", text(detail[-1] if detail else "git failed", 200))
 
 
 def snapshot():
@@ -234,6 +283,9 @@ def command(line):
             save(favs + [arg])
         elif verb == "unfav" and arg in favs:
             save([p for p in favs if p != arg])
+        return True
+    if verb in ("pull", "push") and arg:
+        sync(verb, arg)
         return True
     return False
 

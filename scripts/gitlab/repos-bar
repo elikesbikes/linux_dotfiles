@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""repos-bar - feed for the Omarchy bar widget `ecloaiza.repos`: are this computer's favourite repos in sync?
+
+  repos-bar once     print one JSON snapshot and exit (read-only; for tests)
+  repos-bar watch    print one JSON line per refresh, for as long as stdin stays open.
+                     The widget's service starts this once and writes commands to its stdin:
+                       refresh
+                       fav   <path>     add a checkout to this computer's favourites
+                       unfav <path>     remove it
+
+Favourites are per computer: ~/.config/repos-bar/favorites.json (a list of checkout paths, not in any repo).
+Checkouts offered for picking: every git checkout up to four folders deep under ~/devops (worktrees left out).
+
+For each favourite, without fetching and without touching the checkout:
+  branch   the branch that is checked out
+  dirty    files changed or untracked (git status)
+  ahead    commits here that the remote-tracking branch does not have
+  behind   commits on the server that are not here; -1 = behind, count unknown
+  state    ok | behind | ahead | diverged | dirty | local (branch is not on the server) | unknown | missing
+
+The server's branch head comes from the GitLab API for a remote on gitlab.home.elikesbikes.com (one token for
+every repo: the credential helper, read once and kept in memory), and from an anonymous `git ls-remote` for any
+other remote (public repos only; a private one reads `unknown`).
+"""
+import concurrent.futures
+import json
+import os
+import re
+import select
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+HOST = "gitlab.home.elikesbikes.com"
+API = f"https://{HOST}/api/v4"
+INTERVAL = 300
+ROOT = os.path.expanduser("~/devops")
+FAVORITES = os.environ.get("REPOS_BAR_FAVORITES") or os.path.expanduser("~/.config/repos-bar/favorites.json")
+TOKEN = None
+TOKEN_FAILED_AT = 0
+
+
+class ApiError(Exception):
+    pass
+
+
+def git(path, *args, timeout=20, env=None):
+    """stdout of a git command in a checkout, or None when it fails."""
+    try:
+        out = subprocess.run(["git", "-C", path, *args], capture_output=True, text=True, timeout=timeout, env=env)
+    except (subprocess.SubprocessError, OSError):
+        return None
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def token():
+    global TOKEN, TOKEN_FAILED_AT
+    if TOKEN:
+        return TOKEN
+    if time.time() - TOKEN_FAILED_AT < 600:      # do not hammer the credential helper after a failure
+        raise ApiError("no GitLab token")
+    try:
+        out = subprocess.run(["git", "credential", "fill"], input=f"protocol=https\nhost={HOST}\n\n",
+                             capture_output=True, text=True, timeout=90, check=True).stdout
+    except (subprocess.SubprocessError, OSError):
+        out = ""
+    for line in out.splitlines():
+        if line.startswith("password="):
+            TOKEN = line[len("password="):]
+            return TOKEN
+    TOKEN_FAILED_AT = time.time()
+    raise ApiError("no GitLab token")
+
+
+def api(path):
+    req = urllib.request.Request(f"{API}{path}", headers={"PRIVATE-TOKEN": token()})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read(4_000_000) or b"null")
+    except urllib.error.HTTPError as err:
+        if err.code == 404:
+            return None
+        raise ApiError(f"GitLab answered HTTP {err.code}")
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        raise ApiError("GitLab did not answer")
+
+
+def text(value, limit=80):
+    return " ".join(str(value or "").split())[:limit]
+
+
+def discover():
+    """Git checkouts under ~/devops, at most four folders deep. A worktree (.git is a file) is left out."""
+    found = []
+    for base, dirs, _ in os.walk(ROOT):
+        depth = base[len(ROOT):].count(os.sep)
+        if os.path.isdir(os.path.join(base, ".git")):
+            found.append(base)
+            dirs[:] = []
+            continue
+        if depth >= 4:
+            dirs[:] = []
+            continue
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("node_modules", "DerivedData", "build")]
+    return sorted(found)[:300]
+
+
+def favorites():
+    try:
+        with open(FAVORITES) as handle:
+            data = json.load(handle)
+        return [p for p in data if isinstance(p, str) and len(p) < 400][:60] if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def save(paths):
+    os.makedirs(os.path.dirname(FAVORITES), exist_ok=True)
+    tmp = FAVORITES + ".tmp"
+    with open(tmp, "w") as handle:
+        json.dump(sorted(set(paths)), handle, indent=2)
+        handle.write("\n")
+    os.replace(tmp, FAVORITES)
+
+
+def remotes(path):
+    """[(name, url)] with the remote this branch tracks first, then origin."""
+    out = git(path, "remote", "-v") or ""
+    seen = {}
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and parts[2] == "(fetch)":
+            seen.setdefault(parts[0], parts[1])
+    return seen
+
+
+def gitlab_path(url):
+    match = re.match(rf"^(?:https://(?:[^@/]+@)?{re.escape(HOST)}/|git@{re.escape(HOST)}:)(.+?)(?:\.git)?/?$", url)
+    return match.group(1) if match else None
+
+
+def server_head(path, url, branch, base):
+    """(sha of the branch on the server or None if it is not there, commits behind base or -1 if unknown)."""
+    project = gitlab_path(url)
+    if project:
+        pid = urllib.parse.quote(project, safe="")
+        info = api(f"/projects/{pid}/repository/branches/{urllib.parse.quote(branch, safe='')}")
+        if info is None:
+            return None, 0
+        sha = (info.get("commit") or {}).get("id") or ""
+        if sha == base:
+            return sha, 0
+        diff = api(f"/projects/{pid}/repository/compare?from={base}&to={sha}")
+        return sha, len(diff.get("commits") or []) if diff else -1
+    # Any other server: ask anonymously, never through the credential helper, never with a prompt.
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="true")
+    out = git(path, "-c", "credential.helper=", "ls-remote", "--heads", url, branch, timeout=20, env=env)
+    if out is None:
+        raise ApiError("cannot read the server (private or offline)")
+    for line in out.splitlines():
+        sha, _, ref = line.partition("\t")
+        if ref == f"refs/heads/{branch}":
+            return sha, 0 if sha == base else -1
+    return None, 0
+
+
+def inspect(path):
+    row = {"path": path, "name": text(os.path.basename(path), 60), "branch": "", "dirty": 0, "ahead": 0, "behind": 0,
+           "state": "unknown", "note": ""}
+    if not os.path.isdir(os.path.join(path, ".git")):
+        row.update(state="missing", note="not a git checkout any more")
+        return row
+    branch = git(path, "rev-parse", "--abbrev-ref", "HEAD")
+    head = git(path, "rev-parse", "HEAD")
+    status = git(path, "status", "--porcelain", timeout=60)
+    if not branch or not head or status is None:
+        row["note"] = "git could not read it"
+        return row
+    row["branch"] = text(branch, 60)
+    row["dirty"] = len(status.splitlines()) if status else 0
+    if branch == "HEAD":
+        row["note"] = "no branch checked out"
+        return row
+    urls = remotes(path)
+    tracked = git(path, "config", f"branch.{branch}.remote")
+    name = next((n for n in (tracked, "origin", "gitlab") if n in urls), next(iter(urls), None))
+    if not name:
+        row.update(state="local", note="no remote")
+        return row
+    tracking = git(path, "rev-parse", "--verify", "-q", f"refs/remotes/{name}/{branch}")
+    base = (git(path, "merge-base", "HEAD", tracking) if tracking else None) or head
+    row["ahead"] = int(git(path, "rev-list", "--count", f"{base}..HEAD") or 0)
+    try:
+        sha, behind = server_head(path, urls[name], branch, base)
+    except ApiError as err:
+        row["note"] = text(err)
+        return row
+    if sha is None:
+        row.update(state="local", note="this branch is not on the server")
+        return row
+    # The server's head may already be here (fetched, or pushed from here): then nothing is behind.
+    if behind and git(path, "merge-base", "--is-ancestor", sha, "HEAD") is not None:
+        behind = 0
+        row["ahead"] = int(git(path, "rev-list", "--count", f"{sha}..HEAD") or 0)
+    row["behind"] = behind
+    row["state"] = ("diverged" if behind and row["ahead"] else "behind" if behind else "ahead" if row["ahead"]
+                    else "dirty" if row["dirty"] else "ok")
+    return row
+
+
+def snapshot():
+    favs = favorites()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        rows = list(pool.map(inspect, favs))
+    rows.sort(key=lambda r: r["name"].lower())
+    known = discover()
+    every = [{"path": p, "name": text(os.path.relpath(p, ROOT), 80), "fav": p in favs} for p in known]
+    return {"ok": True, "at": int(time.time()), "host": text(socket.gethostname(), 40), "favorites": rows, "all": every}
+
+
+def command(line):
+    """Run one stdin command. True when a refresh should follow."""
+    verb, _, arg = line.strip().partition(" ")
+    arg = arg.strip()
+    if verb == "refresh" and not arg:
+        return True
+    if verb in ("fav", "unfav") and arg:
+        favs = favorites()
+        if verb == "fav" and arg in discover() and arg not in favs:
+            save(favs + [arg])
+        elif verb == "unfav" and arg in favs:
+            save([p for p in favs if p != arg])
+        return True
+    return False
+
+
+def emit(snap):
+    sys.stdout.write(json.dumps(snap, separators=(",", ":")) + "\n")
+    sys.stdout.flush()
+
+
+def watch():
+    buffer = ""
+    while True:
+        emit(snapshot())
+        deadline = time.time() + INTERVAL
+        refresh = False
+        while not refresh and time.time() < deadline:
+            ready, _, _ = select.select([sys.stdin], [], [], max(0.0, deadline - time.time()))
+            if not ready:
+                break
+            chunk = sys.stdin.buffer.raw.read(4096)
+            if not chunk:
+                return 0          # the shell closed stdin: it is gone or reloading
+            buffer = (buffer + chunk.decode(errors="replace"))[-8192:]
+            while "\n" in buffer:
+                line, buffer = buffer.split("\n", 1)
+                refresh = command(line) or refresh
+
+
+def main(argv):
+    if argv == ["once"]:
+        emit(snapshot())
+        return 0
+    if argv == ["watch"]:
+        try:
+            return watch()
+        except (BrokenPipeError, KeyboardInterrupt):
+            return 0
+    sys.stderr.write(__doc__)
+    return 0 if argv in (["-h"], ["--help"]) else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

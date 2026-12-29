@@ -5,6 +5,7 @@
 | `issue` | Open, close, note and list GitLab issues the same way from every session and host |
 | `mr` | Open, check or (owner only) merge the merge request for a branch (used by `gacp_worktree_done` / `gacp_worktree_merge`) |
 | `gitlab-bar` | Feed and actions for the Omarchy bar widget `ecloaiza.gitlab` (pipelines, waiting jobs, merge requests) |
+| `repos-bar` | Feed for the Omarchy bar widget `ecloaiza.repos` (this computer's favourite checkouts: in sync or not) |
 | `refresh-gitlab-rocky.sh` | Refresh the GitLab dev replica on rocky from prod on hailmary (see the script header) |
 
 ## issue
@@ -142,3 +143,31 @@ gitlab-bar watch    # what the widget runs: a JSON line per refresh, commands on
 a start with no token, and case.
 **Tested on trainerroad 2026-12-29:** `once` (its own token, about 7 s) and the widget with its card on the live bar
 (screenshot, a brave-extensions pipeline shown as running).
+
+## repos-bar (v1.48.0, linux_dotfiles#82)
+
+The helper behind the bar widget `ecloaiza.repos` (`.config/omarchy/plugins/ecloaiza.repos/`, see its README).
+
+```bash
+repos-bar once     # one JSON snapshot, read-only: favorites (with their state) and all (checkouts to pick from)
+repos-bar watch    # what the widget runs: a JSON line per refresh, commands on stdin (refresh, fav <path>, unfav <path>)
+```
+
+- **Favourites are per computer:** `~/.config/repos-bar/favorites.json`, a list of checkout paths, in no repo.
+  `fav` only accepts a checkout the helper found itself.
+- **Checkouts offered:** every git checkout up to four folders deep under `~/devops` (worktrees are left out).
+- **What it reports per favourite:** branch, `dirty` (changed or untracked files), `ahead` (commits not pushed),
+  `behind` (commits on the server that are not here; `-1` = behind, count unknown) and a `state`:
+  `ok`, `behind`, `ahead`, `diverged`, `dirty`, `local` (the branch is not on the server), `unknown`, `missing`.
+- **No fetch, nothing changed in the checkout.** The server's branch head comes from the GitLab API when the remote
+  is on gitlab.home.elikesbikes.com (one token for all repos: the credential helper, read once and kept in memory),
+  and from an anonymous `git ls-remote` for any other remote. So a GitHub repo shows "behind" without a count, and a
+  private GitHub repo reads `unknown`.
+- **Which remote:** the one the branch tracks, else `origin`, else `gitlab`.
+- **Refresh:** every 5 minutes, and when the widget asks (card opened, right click).
+- `REPOS_BAR_FAVORITES=<file>` points at another favourites file, for tests.
+
+**Tested on tars 2026-12-29:** `once` on 8 favourites (in sync, ahead + uncommitted, behind on GitHub, a missing
+path); a scratch clone set 3 commits back read `behind 3`, and with a local commit and a new file `diverged`
+(ahead 1, behind 3, dirty 1); `fav`, `unfav` and a refused `fav /etc` through `watch`.
+**Not tested:** a private GitHub repo, a checkout on a branch other than main, a force-pushed server branch.

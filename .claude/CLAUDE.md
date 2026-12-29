@@ -167,7 +167,7 @@ Defined in `~/devops/github/linux_dotfiles/.bash/`:
 ## Omarchy (Arch Desktop Shell)
 
 - **Shell config:** `~/.config/omarchy/shell.json` (bar layout), `shell.toml` (sizing/theme)
-- **Custom plugins:** `~/.config/omarchy/plugins/ecloaiza.*` — tray, pomodoro, proton-drive, zone, blueiris, gitlab (pipelines, waiting jobs, merge requests; helper `~/scripts/gitlab/gitlab-bar`)
+- **Custom plugins:** `~/.config/omarchy/plugins/ecloaiza.*` — tray, pomodoro, proton-drive, zone, blueiris, gitlab (pipelines, waiting jobs, merge requests; helper `~/scripts/gitlab/gitlab-bar`), repos (favourite checkouts in sync or not, per computer; helper `~/scripts/gitlab/repos-bar`)
 - **Plugin sync:** bidirectional rsync between tars and case
 - **Plugin edits:** require full shell restart (`omarchy restart shell`)
 - **Bar toggle:** `~/.local/state/omarchy/toggles/bar-off` hides bar (persists across reboots)

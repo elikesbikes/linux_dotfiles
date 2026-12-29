@@ -7,6 +7,23 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.48.0] - 2026-12-29
+
+### Added
+- Omarchy bar widget `ecloaiza.repos` 1.0.0 (`.config/omarchy/plugins/ecloaiza.repos/`, linux_dotfiles#82): watches
+  the git checkouts picked as favourites on this computer and shows how many are not in sync. The card lists each
+  favourite with its branch and what is off: behind the server, commits not pushed, uncommitted files. A click on a
+  row opens a terminal in that checkout. **Pick repos** lists every checkout under `~/devops` to star or unstar.
+  Favourites are per computer (`~/.config/repos-bar/favorites.json`, not in the repo).
+- `scripts/gitlab/repos-bar`: the helper the widget runs; see `scripts/gitlab/README.md`. It never fetches and
+  never changes a checkout.
+
+Tested: on tars, the helper (see its README section); the widget on the live bar with four test favourites, both
+the list and the picker (screenshots); `omarchy plugin validate`; previews with `omarchy agent look plugin`.
+Not tested: real clicks (starring a repo, a row opening a terminal), which only the helper side and the layout
+cover. The test favourites were removed again; each computer starts with none.
+Closes #82.
+
 ## [v1.47.1] - 2026-12-29
 
 ### Changed

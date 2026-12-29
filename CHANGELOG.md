@@ -7,6 +7,14 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.50.0] - 2026-12-29
+
+### Added
+- Repos bar widget `ecloaiza.repos` 1.2.0 (linux_dotfiles#85): an **Overwrite** button on a favourite that is
+  behind and has changed tracked files or unpushed commits in the way (second click on **Sure?** within 4
+  seconds). `repos-bar` gained `overwrite <path>`: fetch, stash the changed tracked files, reset the branch to the
+  server's head. Works on every computer. Details, tests and what was not tested: `scripts/gitlab/README.md`.
+
 ## [v1.49.1] - 2026-12-29
 
 ### Changed

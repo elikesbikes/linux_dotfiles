@@ -25,6 +25,7 @@
   "pick.hint": "Click a repo to add or remove it. Saved on this computer only.",
   "action.pull": "Pull",
   "action.push": "Push",
+  "action.overwrite": "Overwrite",
   "action.confirm": "Sure?",
   "action.busy": "…"
 }

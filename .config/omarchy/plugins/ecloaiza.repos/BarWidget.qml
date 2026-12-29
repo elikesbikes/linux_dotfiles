@@ -23,7 +23,7 @@ BarWidget {
 
   property bool popupOpen: false
   property bool picking: false
-  property string armed: ""      // path whose Push button waits for its second click
+  property string armed: ""      // path whose Push or Overwrite button waits for its second click
   property string busy: ""       // path being pulled or pushed, until the next answer arrives
   onSnapChanged: busy = ""
   readonly property bool opened: popupOpen
@@ -61,6 +61,18 @@ BarWidget {
     root.armed = ""
     root.busy = path
     if (root.service) root.service.push(path)
+  }
+
+  // Overwrite drops local work, so it takes a second click too. A row never has both Push and Overwrite.
+  function overwrite(path) {
+    if (root.armed !== path) {
+      root.armed = path
+      disarm.restart()
+      return
+    }
+    root.armed = ""
+    root.busy = path
+    if (root.service) root.service.overwrite(path)
   }
 
   Timer { id: disarm; interval: 4000; onTriggered: root.armed = "" }
@@ -219,14 +231,29 @@ BarWidget {
                   enabled: root.busy !== path
                   anchors.verticalCenter: parent.verticalCenter
                   bordered: true
-                  active: root.armed === path
+                  active: pushes && root.armed === path
                   verticalPadding: Style.space(2)
                   foreground: Commons.Color.popups.text
                   fontSize: Style.font.caption
                   text: root.busy === path ? strings.t("action.busy")
-                    : root.armed === path ? strings.t("action.confirm")
+                    : pushes && root.armed === path ? strings.t("action.confirm")
                     : pushes ? strings.t("action.push") : strings.t("action.pull")
                   onClicked: pushes ? root.push(path) : root.pull(path)
+                }
+                Button {
+                  readonly property string path: String(favLine.modelData.path)
+                  visible: favLine.modelData.can_overwrite === true
+                  enabled: root.busy !== path
+                  anchors.verticalCenter: parent.verticalCenter
+                  bordered: true
+                  active: root.armed === path
+                  verticalPadding: Style.space(2)
+                  foreground: Commons.Color.urgent
+                  fontSize: Style.font.caption
+                  text: root.busy === path ? strings.t("action.busy")
+                    : root.armed === path ? strings.t("action.confirm")
+                    : strings.t("action.overwrite")
+                  onClicked: root.overwrite(path)
                 }
               }
             }

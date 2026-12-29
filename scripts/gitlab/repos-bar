@@ -9,6 +9,7 @@
                        unfav <path>     remove it
                        pull  <path>     fast-forward a favourite that is behind (`git pull --ff-only`)
                        push  <path>     push a favourite's commits; only on PUSH_HOST (tars, the source of truth)
+                       overwrite <path> fetch, then make the branch match the server, dropping what is in the way
 
 Favourites are per computer: ~/.config/repos-bar/favorites.json (a list of checkout paths, not in any repo).
 Checkouts offered for picking: every git checkout up to four folders deep under ~/devops (worktrees left out).
@@ -21,10 +22,16 @@ For each favourite, without fetching and without touching the checkout:
   state    ok | behind | ahead | diverged | dirty | local (branch is not on the server) | unknown | missing
   can_pull behind and nothing unpushed, so a fast-forward pull can bring it up to date
   can_push on PUSH_HOST only: commits to push and not behind
+  can_overwrite  behind, with changed tracked files or unpushed commits here
 
 `pull` and `push` are the owner's clicks in the bar. Each is logged to syslog (tag `repos-bar`) and answers with
 a desktop notification. A pull that is not a plain fast-forward is refused by git and changes nothing. A push
 sends the commits of the checked-out branch as they are: it commits nothing and runs none of the gacp extras.
+
+`overwrite` is the one command that throws local work away: `git fetch <remote> <branch>`, `git stash push` of the
+changed tracked files (so a wrong click can be undone with `git stash pop`), then `git reset --hard FETCH_HEAD`.
+Unpushed commits leave the branch; the old head is in the syslog line and in `git reflog`. Untracked files stay,
+except one the server now has under the same name, which git replaces.
 
 The server's branch head comes from the GitLab API for a remote on gitlab.home.elikesbikes.com (one token for
 every repo: the credential helper, read once and kept in memory), and from an anonymous `git ls-remote` for any
@@ -180,7 +187,8 @@ def server_head(path, url, branch, base):
 
 def inspect(path):
     row = {"path": path, "name": text(os.path.basename(path), 60), "branch": "", "dirty": 0, "ahead": 0, "behind": 0,
-           "state": "unknown", "note": "", "remote": "", "can_pull": False, "can_push": False}
+           "state": "unknown", "note": "", "remote": "", "can_pull": False, "can_push": False,
+           "can_overwrite": False}
     if not os.path.isdir(os.path.join(path, ".git")):
         row.update(state="missing", note="not a git checkout any more")
         return row
@@ -222,6 +230,8 @@ def inspect(path):
                     else "dirty" if row["dirty"] else "ok")
     row["can_pull"] = row["state"] == "behind"
     row["can_push"] = row["state"] == "ahead" and socket.gethostname() == PUSH_HOST
+    tracked_changes = any(not line.startswith("??") for line in status.splitlines())
+    row["can_overwrite"] = bool(behind) and bool(row["ahead"] or tracked_changes)
     return row
 
 
@@ -261,6 +271,45 @@ def sync(verb, path):
         notify(f"Repos: {name} not {verb}ed", text(detail[-1] if detail else "git failed", 200))
 
 
+def overwrite(path):
+    """Make a favourite's branch match the server. Stashes changed tracked files first; drops unpushed commits."""
+    if path not in favorites():
+        return
+    row = inspect(path)
+    name = row["name"]
+    if not row["can_overwrite"]:
+        notify(f"Repos: {name} not overwritten", f"It is {row['state']} now, so there is nothing to overwrite.")
+        return
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    old = git(path, "rev-parse", "HEAD") or ""
+    stashes = git(path, "stash", "list") or ""
+    steps = (["fetch", row["remote"], row["branch"]],
+             ["stash", "push", "-m", f"repos-bar overwrite {time.strftime('%Y-%m-%d %H:%M')}"],
+             ["reset", "--hard", "FETCH_HEAD"])
+    ok, detail = True, []
+    for args in steps:
+        try:
+            done = subprocess.run(["git", "-C", path, *args], capture_output=True, text=True, timeout=180, env=env)
+            ok, detail = done.returncode == 0, (done.stderr or done.stdout).strip().splitlines()
+        except (subprocess.SubprocessError, OSError) as err:
+            ok, detail = False, [type(err).__name__]
+        if not ok:
+            break
+    new = git(path, "rev-parse", "HEAD") or ""
+    stashed = (git(path, "stash", "list") or "") != stashes
+    syslog.openlog("repos-bar", 0, syslog.LOG_LOCAL0)
+    syslog.syslog(syslog.LOG_INFO, f"REPO_OVERWRITTEN: path={path} branch={row['branch']} remote={row['remote']} "
+                                   f"old={old[:12]} new={new[:12]} stashed={'yes' if stashed else 'no'} "
+                                   f"outcome={'ok' if ok else 'failed'} by=owner-bar")
+    syslog.closelog()
+    kept = "Changed files are in git stash. " if stashed else ""
+    if ok:
+        dropped = f"{row['ahead']} local commits dropped (old head {old[:8]}). " if row["ahead"] else ""
+        notify(f"Repos: {name} overwritten", f"{row['branch']} now matches the server. {kept}{dropped}".strip())
+    else:
+        notify(f"Repos: {name} not overwritten", text(f"{kept}{detail[-1] if detail else 'git failed'}", 200))
+
+
 def snapshot():
     favs = favorites()
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
@@ -286,6 +335,9 @@ def command(line):
         return True
     if verb in ("pull", "push") and arg:
         sync(verb, arg)
+        return True
+    if verb == "overwrite" and arg:
+        overwrite(arg)
         return True
     return False
 

@@ -3,7 +3,7 @@ import Quickshell
 import Quickshell.Io
 
 // One watcher for every bar: `repos-bar watch` prints a JSON line per refresh and takes
-// commands (refresh, fav, unfav, pull, push) on stdin. Favourites are kept per computer by the helper.
+// commands (refresh, fav, unfav, pull, push, overwrite) on stdin. Favourites are kept per computer by the helper.
 Item {
   id: root
 
@@ -37,6 +37,8 @@ Item {
   // The helper checks again before it pulls or pushes, and only pushes on tars.
   function pull(path) { if (known(path)) send("pull " + path) }
   function push(path) { if (known(path)) send("push " + path) }
+  // Throws local work away (the helper stashes changed files first); the widget asks twice.
+  function overwrite(path) { if (known(path)) send("overwrite " + path) }
 
   function openTerminal(path) {
     if (!known(path)) return

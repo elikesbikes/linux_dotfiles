@@ -17,12 +17,16 @@ each computer keeps its own list.
 - **Push (tars only):** shown on a favourite with commits to push that is not behind. Click, then **Sure?** within
   4 seconds. It is a plain `git push` of the checked-out branch: nothing is committed and none of the gacp extras
   run. A push to `main` deploys where a pipeline deploys on push.
+- **Overwrite:** shown in the urgent colour on a favourite that is behind and has changed tracked files or
+  unpushed commits here. Click, then **Sure?** within 4 seconds. It fetches and makes the branch match the server.
+  Changed tracked files go into `git stash` first (`git stash pop` in the checkout brings them back); unpushed
+  commits leave the branch (the old head is in the notification and in syslog). Untracked files stay.
 - **Pick repos:** lists every git checkout under `~/devops`. Click one to star or unstar it, then **Done**.
 - **Right click:** refresh now. Otherwise it refreshes every 5 minutes.
 - From a terminal: `omarchy-shell shell summon ecloaiza.repos ''` opens the card.
 
 Favourites live in `~/.config/repos-bar/favorites.json` on each computer, outside every repo. The data comes from
-`~/scripts/gitlab/repos-bar watch`, started once by `Service.qml`; it never fetches and never changes a checkout
+`~/scripts/gitlab/repos-bar watch`, started once by `Service.qml`; reading never fetches and never changes a checkout
 (how it knows, limits with GitHub repos, tests: `scripts/gitlab/README.md`).
 
 Install on a host: pull linux_dotfiles, `omarchy bar put ecloaiza.repos --section right`, then
@@ -32,5 +36,6 @@ Colours and fonts are the Omarchy theme's, like every bar widget. Strings are in
 
 | Version | Date | Change |
 |---|---|---|
+| 1.2.0 | 2026-12-29 | Overwrite button: pull and drop local changes (linux_dotfiles#85) |
 | 1.1.0 | 2026-12-29 | Pull button; Push button on tars only (linux_dotfiles#84) |
 | 1.0.0 | 2026-12-29 | First version (linux_dotfiles#82) |

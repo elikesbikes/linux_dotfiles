@@ -189,5 +189,15 @@ arrived); `can_push` false with another `PUSH_HOST`; `push` of a checkout that i
 nothing; both syslog lines. **Not tested:** a push to a real server, a pull that git refuses (local changes in
 the way), and the buttons clicked with the mouse.
 
+**Overwrite (v1.50.0, linux_dotfiles#85):** `overwrite <path>` on a favourite that is behind and has changed tracked
+files or unpushed commits: `git fetch <remote> <branch>`, `git stash push` (tracked files, message
+`repos-bar overwrite <date>`), `git reset --hard FETCH_HEAD`. Syslog: `REPO_OVERWRITTEN ... old=<sha> new=<sha>
+stashed=yes|no outcome=ok|failed by=owner-bar`. Allowed on every computer; no session hook blocks it.
+**Tested on tars 2026-12-29:** a scratch clone 2 commits behind a scratch bare repo, with 1 local commit, 1 edited
+file and 1 untracked file: after `overwrite` its head was the server's, the edit was in the stash, the untracked
+file was still there, the old commit was still in the object store, the syslog line was written; `overwrite /etc`
+and a second `overwrite` did nothing; behind with only an untracked file reads `can_overwrite` false.
+**Not tested:** a fetch that fails (offline, private GitHub repo), a real repo, the button clicked with the mouse.
+
 **On case 2026-12-29:** `once` runs (`host` case, no favourites picked yet) and the widget is on the live bar; the
 card was not opened there.

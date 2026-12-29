@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "ecloaiza.gitlab",
   "name": "GitLab",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "ecloaiza",
   "license": "MIT",
   "description": "Running pipelines, jobs waiting for a manual start and open merge requests from the home GitLab, with Run and Merge buttons.",

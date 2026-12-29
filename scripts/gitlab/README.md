@@ -117,14 +117,18 @@ the first one).
 The helper behind the bar widget `ecloaiza.gitlab` (`.config/omarchy/plugins/ecloaiza.gitlab/`, see its README).
 
 ```bash
-gitlab-bar once     # one JSON snapshot, read-only: running, waiting, mrs
+gitlab-bar once     # one JSON snapshot, read-only: running, waiting, mrs, recent
 gitlab-bar watch    # what the widget runs: a JSON line per refresh, commands on stdin
 ```
 
 - **running:** pipelines that are running or queued, in every project you are a member of.
 - **waiting:** jobs waiting for a manual start in each project's newest pipeline on its default branch that a
   schedule did not start (older pipelines are superseded), up to 14 days old. `blocking` is false for an optional
-  job (`allow_failure`), which the widget lists apart and does not count.
+  job (`allow_failure`), which the widget does not show since plugin 1.1.0.
+- **recent (v1.51.0, linux_dotfiles#86):** for each project its newest pipeline that a schedule did not start, when
+  it is finished; the 8 latest by `updated_at`, each with `status` as GitLab names it (`success`, `failed`...).
+  Tested on tars 2026-12-29: `once` listed 8 projects, all `success`; the card on the live bar (screenshot). Not
+  tested: a failed or canceled pipeline in the list (none existed).
 - **mrs:** open merge requests; `mergeable` is GitLab's own verdict (tests green, no conflicts, not a draft).
 - **Refresh:** every 120 s, every 20 s while a pipeline runs, and when the widget asks (card opened, right click).
 - **Commands on stdin (the owner's clicks):** `refresh`, `play <project_id> <job_id>`,

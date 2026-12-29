@@ -18,12 +18,12 @@ BarWidget {
   readonly property var running: snap.running || []
   readonly property var mrs: snap.mrs || []
   readonly property var waiting: (snap.waiting || []).filter(function(j) { return j.blocking })
-  readonly property var optional: (snap.waiting || []).filter(function(j) { return !j.blocking })
+  readonly property var recent: snap.recent || []
   readonly property bool loading: snap.loading === true
   readonly property bool failed: !loading && snap.ok !== true
   readonly property int needsYou: waiting.length + mrs.length
   readonly property int total: running.length + needsYou
-  readonly property bool empty: total === 0 && optional.length === 0
+  readonly property bool empty: total === 0 && recent.length === 0
 
   property bool popupOpen: false
   property string armed: ""
@@ -34,6 +34,13 @@ BarWidget {
   readonly property bool opened: popupOpen
   function open() { popupOpen = true }
   function toggle() { popupOpen = !popupOpen }
+
+  // How a finished pipeline ended, in the card's words; a status this list does not know is shown as GitLab names it.
+  function statusLabel(status) {
+    var known = ["success", "failed", "canceled", "skipped", "manual", "scheduled"]
+    var name = String(status || "")
+    return known.indexOf(name) >= 0 ? strings.t("status." + name) : name
+  }
 
   function age(at) {
     var seconds = Math.max(0, root.now - Number(at || 0))
@@ -111,6 +118,7 @@ BarWidget {
     id: line
     property string project: ""
     property string detail: ""
+    property bool hot: false
     property real at: 0
     property string url: ""
     property string actionKey: ""
@@ -146,7 +154,7 @@ BarWidget {
       spacing: Style.space(8)
 
       Plain { id: projectLabel; text: line.project; font.bold: true; width: Math.min(implicitWidth, labels.width * 0.4) }
-      Plain { text: line.detail; opacity: 0.85; width: Math.max(0, labels.width - projectLabel.width - ageLabel.width - labels.spacing * 2) }
+      Plain { text: line.detail; opacity: 0.85; color: line.hot ? Commons.Color.urgent : Commons.Color.popups.text; width: Math.max(0, labels.width - projectLabel.width - ageLabel.width - labels.spacing * 2) }
       Plain { id: ageLabel; text: root.age(line.at); opacity: 0.55; font.pixelSize: Style.font.caption; anchors.verticalCenter: parent.verticalCenter }
     }
 
@@ -250,21 +258,18 @@ BarWidget {
       }
       More { hidden: root.mrs.length - root.rowLimit }
 
-      Heading { visible: root.optional.length > 0; text: strings.t("section.optional"); width: parent.width }
+      Heading { visible: root.recent.length > 0; text: strings.t("section.recent"); width: parent.width }
       Repeater {
-        model: root.optional.slice(0, root.rowLimit)
+        model: root.recent
         Line {
           required property var modelData
           project: String(modelData.project)
-          detail: String(modelData.name)
+          detail: String(modelData.ref) + " · " + root.statusLabel(modelData.status)
+          hot: String(modelData.status) === "failed"
           at: Number(modelData.at)
           url: String(modelData.url)
-          actionKey: "job:" + modelData.job
-          actionText: strings.t("action.run")
-          onAction: if (root.service) root.service.play(modelData.pid, modelData.job)
         }
       }
-      More { hidden: root.optional.length - root.rowLimit }
 
       Item { width: 1; height: Style.space(6) }
 

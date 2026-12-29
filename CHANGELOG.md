@@ -7,6 +7,13 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.51.0] - 2026-12-29
+
+### Changed
+- GitLab bar widget `ecloaiza.gitlab` 1.1.0 (linux_dotfiles#86): the card's last section is now **Recent**, the 8
+  repos with the latest pipelines and how each ended, in place of **Optional jobs**. `gitlab-bar` snapshots gained
+  `recent`. Optional (non-blocking) manual jobs are no longer listed, so they have no Run button in the card.
+
 ## [v1.50.0] - 2026-12-29
 
 ### Added

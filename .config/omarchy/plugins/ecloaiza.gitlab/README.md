@@ -13,8 +13,11 @@ GitLab in the Omarchy bar: running pipelines, jobs waiting for a manual start, a
 - **Left click:** the card. A row opens its page in the browser. **Run** (waiting job) and **Merge** (merge request,
   only when GitLab calls it mergeable) turn into **Sure?**; click again within 4 seconds to do it. Both deploy.
 - **Right click:** refresh now.
-- **Optional jobs** (jobs a pipeline does not wait for, such as the tutorials per-host deploys) are listed last and
-  are not counted on the bar.
+- **Recent** (last section): the 8 repos whose newest pipeline is the latest, with its branch and how it ended
+  (passed, failed in the urgent colour, canceled...). Pipelines a schedule started are left out, and a repo whose
+  pipeline is still running is under Running instead. Not counted on the bar. A row opens the pipeline.
+- Optional jobs (jobs a pipeline does not wait for, such as the tutorials per-host deploys) are no longer listed
+  since 1.1.0, so they have no Run button here; start those from the pipeline page (click the repo's Recent row).
 - From a terminal: `omarchy-shell shell summon ecloaiza.gitlab ''` opens the card.
 
 Data and actions come from `~/scripts/gitlab/gitlab-bar watch`, started once by `Service.qml` (token, refresh times,
@@ -28,4 +31,5 @@ Colours and fonts are the Omarchy theme's, like every bar widget. Strings are in
 
 | Version | Date | Change |
 |---|---|---|
+| 1.1.0 | 2026-12-29 | Recent repos with pipeline status in place of Optional jobs (linux_dotfiles#86) |
 | 1.0.0 | 2026-12-29 | First version (linux_dotfiles#81) |

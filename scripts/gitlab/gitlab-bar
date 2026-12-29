@@ -8,12 +8,13 @@
                         play  <project_id> <job_id>          start a job that waits for a manual start
                         merge <project_id> <mr_iid> <sha>    merge an open merge request (pinned to <sha>)
 
-A snapshot has three lists:
+A snapshot has four lists:
   running  pipelines that are running or queued
   waiting  jobs waiting for a manual start in each project's newest non-scheduled pipeline on its
            default branch (older pipelines are superseded), no older than MAX_AGE_DAYS
            (`blocking` is false for an optional job, one the pipeline does not wait for)
   mrs      open merge requests
+  recent   the RECENT projects whose newest pipeline (not started by a schedule) is the latest, with how it ended
 
 Token: the GitLab credential helper (`git credential fill`), read once at start and kept in memory.
 `play` and `merge` are the owner's click in the bar. Both deploy, so both are logged to syslog
@@ -37,6 +38,7 @@ API = f"https://{HOST}/api/v4"
 INTERVAL_IDLE = 120      # seconds between refreshes when nothing is running
 INTERVAL_BUSY = 20       # ... while a pipeline is running
 MAX_AGE_DAYS = 14        # a waiting job older than this is not shown
+RECENT = 8               # projects listed with the status of their newest pipeline
 ACTIVE = ("running", "pending", "created", "preparing", "waiting_for_resource")
 TOKEN = None
 
@@ -92,13 +94,13 @@ def epoch(stamp):
 
 
 def project_state(proj):
-    """Running pipelines and waiting jobs of one project. A project without CI gives nothing."""
+    """Running pipelines, waiting jobs and the newest finished pipeline of one project. No CI gives nothing."""
     pid, name = proj["id"], text(proj.get("path"), 60)
     try:
         pipes = call("GET", f"/projects/{pid}/pipelines?per_page=15")
     except ApiError as err:
         if "HTTP 403" in str(err) or "HTTP 404" in str(err):
-            return [], []
+            return [], [], []
         raise
     running = [{"project": name, "id": p["id"], "status": text(p.get("status"), 30), "ref": text(p.get("ref"), 60),
                 "url": url(p.get("web_url")), "at": epoch(p.get("created_at"))}
@@ -111,17 +113,22 @@ def project_state(proj):
                     "ref": text(newest.get("ref"), 60), "pipeline": newest["id"], "url": url(j.get("web_url")),
                     "at": epoch(j.get("created_at")), "blocking": not j.get("allow_failure")}
                    for j in jobs if j.get("status") == "manual"]
-    return running, waiting
+    last = next((p for p in pipes if p.get("source") != "schedule"), None)
+    recent = [{"project": name, "id": last["id"], "status": text(last.get("status"), 30), "ref": text(last.get("ref"), 60),
+               "url": url(last.get("web_url")), "at": epoch(last.get("updated_at") or last.get("created_at"))}
+              ] if last and last.get("status") not in ACTIVE else []
+    return running, waiting, recent
 
 
 def snapshot():
     try:
         projects = call("GET", "/projects?membership=true&archived=false&simple=true&per_page=100")
-        running, waiting = [], []
+        running, waiting, recent = [], [], []
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-            for run, wait in pool.map(project_state, projects):
+            for run, wait, last in pool.map(project_state, projects):
                 running += run
                 waiting += wait
+                recent += last
         mrs = []
         for m in call("GET", "/merge_requests?state=opened&scope=all&per_page=50&with_merge_status_recheck=true"):
             full = str((m.get("references") or {}).get("full") or "")
@@ -130,11 +137,13 @@ def snapshot():
                         "status": text(m.get("detailed_merge_status"), 40),
                         "mergeable": m.get("detailed_merge_status") == "mergeable" and not m.get("draft"),
                         "sha": text(m.get("sha"), 40), "url": url(m.get("web_url")), "at": epoch(m.get("created_at"))})
-        for rows in (running, waiting, mrs):
+        for rows in (running, waiting, mrs, recent):
             rows.sort(key=lambda r: -r["at"])
-        return {"ok": True, "at": int(time.time()), "running": running[:30], "waiting": waiting[:30], "mrs": mrs[:30]}
+        return {"ok": True, "at": int(time.time()), "running": running[:30], "waiting": waiting[:30], "mrs": mrs[:30],
+                "recent": recent[:RECENT]}
     except ApiError as err:
-        return {"ok": False, "at": int(time.time()), "error": text(err, 200), "running": [], "waiting": [], "mrs": []}
+        return {"ok": False, "at": int(time.time()), "error": text(err, 200), "running": [], "waiting": [], "mrs": [],
+                "recent": []}
 
 
 def log(tag, msg):

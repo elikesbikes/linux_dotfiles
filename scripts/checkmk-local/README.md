@@ -1,5 +1,5 @@
 ---
-revision: 23
+revision: 24
 updated: 2026-12-30
 ---
 
@@ -11,7 +11,7 @@ Small scripts that add services to CheckMK through a host's agent. Each prints l
 | Script | Runs on | Service(s) | How it is run |
 |---|---|---|---|
 | `tailscale_peers` (+ `tailscale-hosts.conf`) | hailmary | `Tailscale` on every host of the list | agent `local/` folder (root-owned copy) |
-| `docker_containers` (+ `docker-expected.<host>.conf`) | endurance | expected containers | agent `local/` folder |
+| `docker_containers` (+ `docker-expected.<host>.conf`) | endurance; hailmary | `Docker daemon` + `Docker container <name>`, one per listed container | agent `local/` folder; the list as `/etc/check_mk/docker-expected.conf` |
 | `gitlab_runner` | endurance | `GitLab runner` | agent `local/` folder |
 | `honcho_queue` | endurance | `Honcho API` | agent `local/` folder |
 | `ollama_reachable` | endurance | Ollama | agent `local/` folder |
@@ -20,6 +20,18 @@ Small scripts that add services to CheckMK through a host's agent. Each prints l
 | `ha_zigbee` (+ `homeassistant-monitor-cache`, `.service`) | hailmary | `Zigbee` + `Zigbee <device>` on home-assistant | agent `local/` folder (root-owned copy) |
 | `isp_ip` (+ `nextdns-monitor-cache`, `.service`) | hailmary; nursfly-srv | hailmary: `Public IP`, `NextDNS linked IP <profile>` (one per profile), `Cloudflare router.elikesbikes.com` on isp-home. nursfly-srv: `Public IP`, `NextDNS linked IP <profile>`, `Cloudflare router2.home.elikesbikes.com` on isp-mom | agent `local/` folder (root-owned copy) |
 | `openldap_replica` | nursfly-srv | `OpenLDAP replica` | agent `local/` folder (root-owned copy) |
+
+## `docker_containers`: listed containers are running and healthy
+
+CRIT when a listed container is missing, not running or unhealthy; WARN while its health check is starting. A container
+that is **not listed is not watched**: a new one needs a line in `docker-expected.<host>.conf`, a reinstall and a
+service discovery. Install (hailmary; same files with the other host's list elsewhere):
+
+```bash
+cd ~/scripts/checkmk-local
+sudo install -m 644 docker-expected.hailmary.conf /etc/check_mk/docker-expected.conf
+sudo install -m 755 docker_containers /usr/lib/check_mk_agent/local/
+```
 
 ## `tailscale_peers`: Tailscale on every always-up host (v1.2.0)
 
@@ -307,3 +319,4 @@ loss of the link was not produced (an iptables REJECT in DOCKER-USER did not sto
 | 21 | 2026-12-05 | New: `openldap_replica` v1.0.0 on nursfly-srv (OpenLDAP replica phase 4): service `OpenLDAP replica`, CRIT when the container is down or not connected to the home provider. |
 | 22 | 2026-12-13 | `tailscale_peers` v1.2.1: Tailscale's "update available" health notice no longer turns hailmary's Tailscale service WARN (it was WARN for 47 h over 1.106.4 → 1.106.5); real health problems still WARN. 2 new tests (19 pass); checked against hailmary's live status (OK). |
 | 23 | 2026-12-30 | `isp_ip` v1.7.1: texts name cf-ddns as home's updater (ddclient turned off, linux_dotfiles#91). Root copy on hailmary pending (owner). |
+| 24 | 2026-12-30 | `docker_containers` on hailmary: new list `docker-expected.hailmary.conf`, all 64 containers (tutorials#196). Run there as the normal user: 65 services OK in 3.6 s. Root install pending (owner). |

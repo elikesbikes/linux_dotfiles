@@ -7,6 +7,11 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.55.0] - 2026-12-30
+
+### Added
+- CheckMK check `docker_containers` for hailmary: list of its 64 containers (refs tutorials#196).
+
 ## [v1.54.3] - 2026-12-30
 
 ### Security

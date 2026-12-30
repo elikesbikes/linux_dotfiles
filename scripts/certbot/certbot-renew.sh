@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Renew the router certificate with the Cloudflare credentials from Proton Pass (HOMELAB vault),
-# never from a file on disk.
+# never from a file on disk. Since 2026-12-30 that is a DNS-only API token for elikesbikes.com, not the Global API key.
 #
 #   certbot-renew.sh                # what the scheduler runs (03:30 daily; since 2026-12-01 the n8n job
 #                                   # "MCC — Certbot Renew" via the MCC runner, no longer a crontab line)
@@ -17,7 +17,7 @@ CF_INI="$CF_DIR/cloudflare.ini"
 
 source "$HOME/scripts/proton-pass/pass-secrets.sh"
 pp_load certbot "Renewing certificates" \
-    "CF_INI_CONTENT|certbot - cloudflare.ini (Global API key, router cert, $(hostname -s))|note"
+    "CF_INI_CONTENT|certbot - cloudflare.ini (DNS token, router cert, $(hostname -s))|note"
 
 umask 077
 mkdir -p "$CF_DIR"

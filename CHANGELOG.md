@@ -7,6 +7,12 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.54.3] - 2026-12-30
+
+### Security
+- `certbot-renew.sh` uses a DNS-only Cloudflare token (new Proton Pass item) instead of the Global API key
+  (refs linux_dotfiles#91).
+
 ## [v1.54.2] - 2026-12-30
 
 ### Removed

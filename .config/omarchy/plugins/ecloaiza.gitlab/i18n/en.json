@@ -22,6 +22,7 @@
   "action.confirm": "Sure?",
   "action.refresh": "Refresh",
   "action.open": "Open GitLab",
+  "row.number": "#%1",
   "row.more": "%1 more in GitLab",
   "age.minutes": "%1m",
   "age.hours": "%1h",

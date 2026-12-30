@@ -42,6 +42,12 @@ BarWidget {
     return known.indexOf(name) >= 0 ? strings.t("status." + name) : name
   }
 
+  // "#1234 · " for a pipeline or job number, or nothing when the helper sent none.
+  function number(id) {
+    var n = Number(id)
+    return n > 0 ? strings.t("row.number").arg(String(Math.floor(n))) + " · " : ""
+  }
+
   function age(at) {
     var seconds = Math.max(0, root.now - Number(at || 0))
     if (seconds < 3600) return strings.t("age.minutes").arg(Commons.I18n.formatNumber(Math.floor(seconds / 60)))
@@ -218,7 +224,7 @@ BarWidget {
         Line {
           required property var modelData
           project: String(modelData.project)
-          detail: String(modelData.ref) + " · " + String(modelData.status)
+          detail: root.number(modelData.id) + String(modelData.ref) + " · " + String(modelData.status)
           at: Number(modelData.at)
           url: String(modelData.url)
         }
@@ -231,7 +237,7 @@ BarWidget {
         Line {
           required property var modelData
           project: String(modelData.project)
-          detail: String(modelData.name)
+          detail: root.number(modelData.job) + String(modelData.name)
           at: Number(modelData.at)
           url: String(modelData.url)
           actionKey: "job:" + modelData.job
@@ -264,7 +270,7 @@ BarWidget {
         Line {
           required property var modelData
           project: String(modelData.project)
-          detail: String(modelData.ref) + " · " + root.statusLabel(modelData.status)
+          detail: root.number(modelData.id) + String(modelData.ref) + " · " + root.statusLabel(modelData.status)
           hot: String(modelData.status) === "failed"
           at: Number(modelData.at)
           url: String(modelData.url)

@@ -7,6 +7,13 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.56.0] - 2026-12-30
+
+### Added
+- CheckMK check `docker_containers` 2.0.0 (refs tutorials#196): memory and CPU graphs per container, warnings for high
+  memory, for a container that keeps restarting and for a running container that is not on the list. Service names are
+  unchanged; `Docker unlisted containers` is new.
+
 ## [v1.55.1] - 2026-12-30
 
 ### Changed

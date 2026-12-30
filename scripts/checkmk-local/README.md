@@ -1,5 +1,5 @@
 ---
-revision: 24
+revision: 25
 updated: 2026-12-30
 ---
 
@@ -11,7 +11,7 @@ Small scripts that add services to CheckMK through a host's agent. Each prints l
 | Script | Runs on | Service(s) | How it is run |
 |---|---|---|---|
 | `tailscale_peers` (+ `tailscale-hosts.conf`) | hailmary | `Tailscale` on every host of the list | agent `local/` folder (root-owned copy) |
-| `docker_containers` (+ `docker-expected.<host>.conf`) | endurance; hailmary | `Docker daemon` + `Docker container <name>`, one per listed container | agent `local/` folder; the list as `/etc/check_mk/docker-expected.conf` |
+| `docker_containers` (+ `docker-expected.<host>.conf`) | endurance; hailmary | `Docker daemon` + `Docker container <name>`, one per listed container, + `Docker unlisted containers` | agent `local/` folder; the list as `/etc/check_mk/docker-expected.conf` |
 | `gitlab_runner` | endurance | `GitLab runner` | agent `local/` folder |
 | `honcho_queue` | endurance | `Honcho API` | agent `local/` folder |
 | `ollama_reachable` | endurance | Ollama | agent `local/` folder |
@@ -21,11 +21,22 @@ Small scripts that add services to CheckMK through a host's agent. Each prints l
 | `isp_ip` (+ `nextdns-monitor-cache`, `.service`) | hailmary; nursfly-srv | hailmary: `Public IP`, `NextDNS linked IP <profile>` (one per profile), `Cloudflare router.elikesbikes.com` on isp-home. nursfly-srv: `Public IP`, `NextDNS linked IP <profile>`, `Cloudflare router2.home.elikesbikes.com` on isp-mom | agent `local/` folder (root-owned copy) |
 | `openldap_replica` | nursfly-srv | `OpenLDAP replica` | agent `local/` folder (root-owned copy) |
 
-## `docker_containers`: listed containers are running and healthy
+## `docker_containers`: listed containers, their memory and CPU, and unlisted ones (v2.0.0)
 
-CRIT when a listed container is missing, not running or unhealthy; WARN while its health check is starting. A container
-that is **not listed is not watched**: a new one needs a line in `docker-expected.<host>.conf`, a reinstall and a
-service discovery. Install (hailmary; same files with the other host's list elsewhere):
+| Service | WARN | CRIT |
+|---|---|---|
+| `Docker container <name>` | health check starting; 3 or more restarts by Docker in an hour; memory at 85% of its own limit, or 25% of the host when it has no limit | missing, not running, restarting, unhealthy; memory at 95% / 40% |
+| `Docker unlisted containers` | a running container created over an hour ago is not in the list | |
+| `Docker daemon` | | docker does not answer |
+
+Memory (`mem_used`) and CPU (`util`, % of the whole host) are graphed per container; CPU never alerts. A new container
+needs a line in `docker-expected.<host>.conf`, a reinstall and a service discovery; until then `Docker unlisted
+containers` names it. A line `!pattern` in the list means known, not watched. Tests: `test_docker_containers.py` (13).
+
+CheckMK's own `mk_docker.py` was tried on hailmary on 2026-12-30 and not used: every container becomes a CheckMK host
+that must be created by hand in the Raw edition, new containers go unnoticed, and it took 10 s (this: 2.4 s).
+
+Install (hailmary; same files with the other host's list elsewhere):
 
 ```bash
 cd ~/scripts/checkmk-local
@@ -320,3 +331,4 @@ loss of the link was not produced (an iptables REJECT in DOCKER-USER did not sto
 | 22 | 2026-12-13 | `tailscale_peers` v1.2.1: Tailscale's "update available" health notice no longer turns hailmary's Tailscale service WARN (it was WARN for 47 h over 1.106.4 → 1.106.5); real health problems still WARN. 2 new tests (19 pass); checked against hailmary's live status (OK). |
 | 23 | 2026-12-30 | `isp_ip` v1.7.1: texts name cf-ddns as home's updater (ddclient turned off, linux_dotfiles#91). Installed on hailmary. |
 | 24 | 2026-12-30 | `docker_containers` on hailmary: new list `docker-expected.hailmary.conf`, all 64 containers (tutorials#196). Run there as the normal user: 65 services OK in 3.6 s. Installed by the owner and added in CheckMK the same day, all OK. |
+| 25 | 2026-12-30 | `docker_containers` v2.0.0 (rewritten in Python): memory and CPU per container, restart loops, unlisted containers. Tested: 13 tests, a read-only run on hailmary (66 services OK, 2.4 s), real faults with throwaway containers on tars. endurance's list gained the two Arcane helpers. Root install pending on hailmary and endurance (owner). |

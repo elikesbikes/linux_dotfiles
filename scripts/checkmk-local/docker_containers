@@ -1,19 +1,192 @@
-#!/usr/bin/env bash
-# CheckMK local check: every container listed in /etc/check_mk/docker-expected.conf must be running (and healthy, if it has a healthcheck).
-# One service per container: "Docker container <name>". Output format: <state> <service name> - <text>   (0 OK, 1 WARN, 2 CRIT)
-# Read-only: uses `docker inspect` only. Runs as root through the CheckMK agent.
-CONF=/etc/check_mk/docker-expected.conf
-[ -r "$CONF" ] || exit 0
-command -v docker >/dev/null || { echo "2 \"Docker daemon\" - docker command not found"; exit 0; }
-docker info >/dev/null 2>&1 || { echo "2 \"Docker daemon\" - not responding"; exit 0; }
-echo "0 \"Docker daemon\" - running"
-grep -v -E '^\s*(#|$)' "$CONF" | while read -r name; do
-  out="$(docker inspect --format '{{.State.Status}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}|{{.RestartCount}}|{{.State.StartedAt}}' "$name" 2>/dev/null)"
-  if [ -z "$out" ]; then echo "2 \"Docker container $name\" - does not exist"; continue; fi
-  IFS='|' read -r status health restarts started <<<"$out"
-  if [ "$status" != running ]; then echo "2 \"Docker container $name\" - $status"
-  elif [ "$health" = unhealthy ]; then echo "2 \"Docker container $name\" - running but UNHEALTHY"
-  elif [ "$health" = starting ]; then echo "1 \"Docker container $name\" - starting (health check pending)"
-  else echo "0 \"Docker container $name\" - running, health $health, restarts $restarts, since $started"
-  fi
-done
+#!/usr/bin/env python3
+"""CheckMK local check: the containers this host must run, their memory and CPU, and containers nobody listed.
+(v2.0.0, 2026-12-30; v1 was a bash script that only looked at running/healthy)
+
+Services:
+  Docker daemon               CRIT when docker does not answer (then nothing else is reported)
+  Docker container <name>     one per name in the list. CRIT: missing, not running, restarting or unhealthy.
+                              WARN: health check starting; LOOP_RESTARTS or more restarts by Docker within LOOP_WINDOW.
+                              Memory: WARN/CRIT at LIMIT_LEVELS of the container's own limit, or, without a limit,
+                              at HOST_LEVELS of the host's memory. CPU is a graph only (% of the whole host).
+  Docker unlisted containers  WARN when a container that runs and was created over UNLISTED_AGE ago is not listed
+                              (younger ones are CI jobs and one-off runs)
+
+List: /etc/check_mk/docker-expected.conf, one name per line, # comments. A line "!pattern" (shell wildcards) means:
+known, do not watch and do not report as unlisted.
+Read only: docker inspect and docker stats. Runs as root through the CheckMK agent. Restart history: STATE.
+"""
+import fnmatch
+import json
+import os
+import re
+import subprocess
+import time
+from datetime import datetime
+
+CONF = os.environ.get("DOCKER_EXPECTED_CONF", "/etc/check_mk/docker-expected.conf")
+STATE = os.environ.get("DOCKER_CONTAINERS_STATE", "/var/lib/check_mk_agent/cache/docker_containers.json")
+LIMIT_LEVELS = (85, 95)      # % of the container's own memory limit
+HOST_LEVELS = (25, 40)       # % of the host's memory, for a container without a limit
+LOOP_RESTARTS = 3
+LOOP_WINDOW = 3600
+UNLISTED_AGE = 3600
+TIMEOUT = 20
+UNITS = {"B": 1, "kB": 1e3, "KB": 1e3, "MB": 1e6, "GB": 1e9, "KiB": 2**10, "MiB": 2**20, "GiB": 2**30, "TiB": 2**40}
+
+
+def docker(*args):
+    """-> stdout, or None when docker does not answer. A container that vanished meanwhile is not an error."""
+    try:
+        r = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=TIMEOUT)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode and not (args[0] == "inspect" and r.stdout.strip()):
+        return None
+    return r.stdout
+
+
+def read_conf(text):
+    """-> (names to watch in order, patterns to ignore)."""
+    lines = [l.split("#")[0].strip() for l in text.splitlines()]
+    return (list(dict.fromkeys(l for l in lines if l and not l.startswith("!"))),
+            [l[1:].strip() for l in lines if l.startswith("!") and l[1:].strip()])
+
+
+def size(text):
+    """'1.5GiB' -> bytes, or None."""
+    m = re.fullmatch(r"([\d.]+)\s*([A-Za-z]+)", text.strip())
+    return float(m[1]) * UNITS[m[2]] if m and m[2] in UNITS else None
+
+
+def parse_stats(text):
+    """docker stats JSON lines -> {name: (memory bytes, cpu % of one core)}; unreadable lines are left out."""
+    out = {}
+    for line in (text or "").splitlines():
+        try:
+            d = json.loads(line)
+            used, cpu = size(d["MemUsage"].split("/")[0]), float(d["CPUPerc"].rstrip("%"))
+        except (ValueError, KeyError, TypeError):
+            continue
+        if used is not None:
+            out[d["Name"]] = (used, cpu)
+    return out
+
+
+def epoch(stamp):
+    """Docker's '2026-12-30T10:00:00.123456789Z' -> seconds, or None."""
+    try:
+        return datetime.fromisoformat(re.sub(r"\.\d+", "", stamp).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def recent_restarts(info, saved, now):
+    """-> (restarts by Docker within LOOP_WINDOW, history to save). A recreated container starts from zero."""
+    cid, count = info["Id"], info.get("RestartCount", 0)
+    hist = saved.get("hist", []) if saved.get("id") == cid else []
+    if not hist or count < hist[-1][1]:
+        hist = [[now, count]]
+    old = [h for h in hist if h[0] < now - LOOP_WINDOW]
+    hist = old[-1:] + [h for h in hist if h[0] >= now - LOOP_WINDOW]     # keep the last one before the window
+    if count != hist[-1][1]:
+        hist.append([now, count])
+    return count - hist[0][1], {"id": cid, "hist": hist}
+
+
+def human(b):
+    return f"{b / 2**30:.1f} GiB" if b >= 2**30 else f"{b / 2**20:.0f} MiB"
+
+
+def judge(info, stat, restarts, host_mem, cores):
+    """One listed container. -> (state, metrics, text)."""
+    if info is None:
+        return 2, "-", "does not exist"
+    st = info["State"]
+    status, health = st["Status"], (st.get("Health") or {}).get("Status", "none")
+    if status != "running":
+        return 2, "-", status
+    state, notes = 0, [f"running, health {health}"]
+    if health == "unhealthy":
+        state, notes = 2, ["running but UNHEALTHY"]
+    elif health == "starting":
+        state, notes = 1, ["running, health check still starting"]
+    if restarts >= LOOP_RESTARTS:
+        state = max(state, 1)
+        notes.append(f"keeps restarting: {restarts} times in the last hour (!)")
+    metrics = "-"
+    if stat:
+        used, cpu = stat
+        limit = info.get("HostConfig", {}).get("Memory") or 0
+        total, levels, what = (limit, LIMIT_LEVELS, "its limit") if limit else (host_mem, HOST_LEVELS, "the host")
+        warn, crit = (total * l / 100 for l in levels)
+        mark = 2 if used >= crit else 1 if used >= warn else 0
+        state = max(state, mark)
+        cpu_host = cpu / cores
+        notes.append(f"memory {human(used)} = {used / total * 100:.0f}% of {what}{('', ' (!)', ' (!!)')[mark]}, "
+                     f"CPU {cpu_host:.1f}% of the host")
+        metrics = f"mem_used={used:.0f};{warn:.0f};{crit:.0f};0;{total:.0f}|util={cpu_host:.2f}"
+    else:
+        notes.append("memory and CPU not available")
+    return state, metrics, ", ".join(notes) + f", restarts {info.get('RestartCount', 0)}, since {st['StartedAt'][:16]}Z"
+
+
+def unlisted(infos, names, ignore, now):
+    """-> names of running containers, old enough, that nobody listed."""
+    return sorted(n for n, i in infos.items()
+                  if n not in names and i["State"]["Status"] == "running"
+                  and not any(fnmatch.fnmatchcase(n, p) for p in ignore)
+                  and now - (epoch(i["Created"]) or 0) > UNLISTED_AGE)
+
+
+def host_memory():
+    with open("/proc/meminfo") as f:
+        return int(re.search(r"MemTotal:\s+(\d+) kB", f.read())[1]) * 1024
+
+
+def main():
+    try:
+        with open(CONF) as f:
+            names, ignore = read_conf(f.read())
+    except OSError:
+        return
+    ids = docker("ps", "-aq", "--no-trunc")
+    if ids is None:
+        print('2 "Docker daemon" - not responding')
+        return
+    raw = docker("inspect", "--type", "container", *ids.split()) if ids.split() else "[]"
+    try:
+        infos = {i["Name"].lstrip("/"): i for i in json.loads(raw or "")}
+    except ValueError:
+        print('2 "Docker daemon" - docker inspect gave no usable answer')
+        return
+    print(f'0 "Docker daemon" - running, {sum(i["State"]["Status"] == "running" for i in infos.values())} containers up')
+    stats = parse_stats(docker("stats", "--no-stream", "--format", "{{json .}}"))
+    try:
+        with open(STATE) as f:
+            saved = json.load(f)
+    except (OSError, ValueError):
+        saved = {}
+    now, new, mem, cores = time.time(), {}, host_memory(), os.cpu_count() or 1
+    for name in names:
+        info, restarts = infos.get(name), 0
+        if info:
+            restarts, new[name] = recent_restarts(info, saved.get(name, {}), now)
+        state, metrics, text = judge(info, stats.get(name), restarts, mem, cores)
+        print(f'{state} "Docker container {name}" {metrics} {text}')
+    extra = unlisted(infos, names, ignore, now)
+    if extra:
+        print(f'1 "Docker unlisted containers" count={len(extra)} {len(extra)} not on the list, so not watched: '
+              f'{", ".join(extra)}')
+    else:
+        print('0 "Docker unlisted containers" count=0 every running container is on the list')
+    try:
+        tmp = STATE + ".new"
+        with open(tmp, "w") as f:
+            json.dump(new, f)
+        os.replace(tmp, STATE)
+    except OSError:
+        pass
+
+
+if __name__ == "__main__":
+    main()

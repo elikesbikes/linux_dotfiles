@@ -33,6 +33,6 @@ Colours and fonts are the Omarchy theme's, like every bar widget. Strings are in
 
 | Version | Date | Change |
 |---|---|---|
-| 1.2.0 | 2026-12-29 | Pipeline number on Running and Recent rows, job number on Waiting rows (linux_dotfiles#89) |
+| 1.2.0 | 2026-12-29 | Pipeline number on Running and Recent rows, job number on Waiting rows (linux_dotfiles#90) |
 | 1.1.0 | 2026-12-29 | Recent repos with pipeline status in place of Optional jobs (linux_dotfiles#86) |
 | 1.0.0 | 2026-12-29 | First version (linux_dotfiles#81) |

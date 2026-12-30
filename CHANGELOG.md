@@ -10,7 +10,7 @@ This project follows a pragmatic versioning model inspired by
 ## [v1.53.0] - 2026-12-29
 
 ### Added
-- GitLab bar widget `ecloaiza.gitlab` 1.2.0 (linux_dotfiles#89): each row shows its number, the pipeline number on
+- GitLab bar widget `ecloaiza.gitlab` 1.2.0 (linux_dotfiles#90): each row shows its number, the pipeline number on
   Running and Recent rows and the job number on Waiting rows (`#1234`). Widget only; `gitlab-bar` already sent them.
   Tested on tars: the card on the live bar (screenshot, Recent rows). Not seen: a Running or Waiting row.
 

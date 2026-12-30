@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Keep one Cloudflare A record at this internet line's public IPv4.  (v1.0.0, 2026-12-03)
+"""Keep this host's Cloudflare A records at the right IPv4.  (v1.1.0, 2026-12-30)
+
+Each record follows one address (kind in RECORDS):
+  public     this internet line's public IPv4
+  tailscale  this host's own Tailscale IPv4 (v1.1.0; replaces scripts/linux/DDNS/tailscale on hailmary)
 
 Why: mom's house (behind router-prod-2, double NAT) needs what home has: a public record that follows the ISP IP
 (owner 2026-12-03: router2.home.elikesbikes.com, updated from nursfly-srv, the VM at her house). It replaces ddclient
@@ -8,33 +12,39 @@ run. Likely cause, not proven: the config used the newer usev4=webv4 with a URL,
 web=ipify-ipv4. This updater never writes unless two independent services agree on one public, global IPv4.
 
 Each round (every INTERVAL seconds):
-  1. ask Cloudflare's 1.1.1.1 trace and icanhazip which address the request came from;
+  1. public: ask Cloudflare's 1.1.1.1 trace and icanhazip which address the request came from;
   2. both must answer the same IPv4, and it must be global (not private, CGNAT, loopback, link-local,
      reserved, or Cloudflare's resolvers 1.0.0.0/24 and 1.1.1.0/24); otherwise nothing is written and the reason is
      logged;
+     tailscale: `tailscale ip -4` must give one address inside 100.64.0.0/10, otherwise the same;
   3. read the record (A, DNS only) through the Cloudflare API; write only when it differs.
 The record must already exist (it is never created or deleted here). Every change and every refusal goes to syslog
 (tag cf-ddns -> Graylog) and stdout (journal).
 
 Token: env CF_TOKEN, put there by cf-ddns-start from Proton Pass (this host's own PAT); a DNS-only token for the zone.
-Record and zone: per host, in RECORDS below.
+Zone and records: per host, in RECORDS below. A problem with one record never stops the others.
 """
 import ipaddress
 import json
 import os
 import socket
+import subprocess
 import sys
 import syslog
 import time
-import urllib.error
 import urllib.request
 
-RECORDS = {"nursfly-srv": ("elikesbikes.com", "router2.home.elikesbikes.com")}
+RECORDS = {     # host: (zone, ((record, kind), ...))
+    "nursfly-srv": ("elikesbikes.com", (("router2.home.elikesbikes.com", "public"),)),
+    "hailmary": ("elikesbikes.com", (("router.elikesbikes.com", "public"),
+                                     ("hailmary.home.elikesbikes.com", "tailscale"))),
+}
 INTERVAL = 300
 TIMEOUT = 10
 API = "https://api.cloudflare.com/client/v4"
 SOURCES = (("cloudflare", "https://1.1.1.1/cdn-cgi/trace"), ("icanhazip", "https://ipv4.icanhazip.com"))
 NOT_A_HOME_IP = [ipaddress.ip_network(n) for n in ("1.0.0.0/24", "1.1.1.0/24", "100.64.0.0/10")]
+TAILNET = ipaddress.ip_network("100.64.0.0/10")
 
 
 def log(msg, prio=syslog.LOG_INFO):
@@ -81,6 +91,24 @@ def decide(found):
     return str(ip), "ok"
 
 
+def tailscale_ip(run=subprocess.run):
+    """-> (ip or None, reason). This host's own Tailscale IPv4."""
+    try:
+        out = run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=TIMEOUT)
+    except (OSError, subprocess.SubprocessError) as e:
+        return None, f"tailscale did not answer ({type(e).__name__}): not updating"
+    answers = out.stdout.split()
+    if out.returncode or len(answers) != 1:
+        return None, "tailscale gave no single IPv4: not updating"
+    try:
+        ip = ipaddress.ip_address(answers[0])
+    except ValueError:
+        ip = None
+    if ip is None or ip not in TAILNET:
+        return None, f"{answers[0]} is not a Tailscale IPv4: not updating"
+    return str(ip), "ok"
+
+
 class Cloudflare:
     def __init__(self, token, zone, name, opener=urllib.request.urlopen):
         self.token, self.zone, self.name, self.open = token, zone, name, opener
@@ -106,9 +134,9 @@ class Cloudflare:
         return self.call("PATCH", f"/zones/{self.zone_id}/dns_records/{rec_id}", {"content": ip})["content"]
 
 
-def round_once(cf, found):
-    """One round. -> text of what happened (also logged)."""
-    ip, reason = decide(found)
+def round_once(cf, answer):
+    """One record, one round. answer: (ip or None, reason). -> text of what happened (also logged)."""
+    ip, reason = answer
     if not ip:
         log(f"cf-ddns: {cf.name}: {reason}", syslog.LOG_WARNING)
         return reason
@@ -120,6 +148,30 @@ def round_once(cf, found):
     return f"changed {current} -> {new}"
 
 
+def answers_for(kinds):
+    """-> {kind: (ip or None, reason)}, each kind looked up once per round."""
+    found = {}
+    if "public" in kinds:
+        found["public"] = decide(lookup())
+    if "tailscale" in kinds:
+        found["tailscale"] = tailscale_ip()
+    return found
+
+
+def update_all(records, last):
+    """One round over [(Cloudflare, kind)]. last: {record: text} of the previous round, updated here."""
+    answers = answers_for({kind for _, kind in records})
+    for cf, kind in records:
+        try:
+            text = round_once(cf, answers[kind])
+        except (OSError, LookupError, ValueError) as e:      # URLError and timeouts are OSError
+            text = f"error: {getattr(e, 'code', '')} {e}".strip()
+            log(f"cf-ddns: {cf.name}: {text}", syslog.LOG_ERR)
+        if text != last.get(cf.name) and not text.startswith(("changed", "error")):
+            print(f"cf-ddns: {text}", flush=True)       # journal only on change of state, no syslog noise
+        last[cf.name] = text
+
+
 def main():
     host = socket.gethostname().split(".")[0]
     if host not in RECORDS:
@@ -128,19 +180,13 @@ def main():
     if not token:
         sys.exit("cf-ddns: no CF_TOKEN (start it with cf-ddns-start)")
     syslog.openlog("cf-ddns", syslog.LOG_PID, syslog.LOG_DAEMON)
-    zone, name = RECORDS[host]
-    cf = Cloudflare(token, zone, name)
-    log(f"cf-ddns: keeping {name} (zone {zone}) at this line's public IP, every {INTERVAL // 60} min")
-    last = None
+    zone, wanted = RECORDS[host]
+    records = [(Cloudflare(token, zone, name), kind) for name, kind in wanted]
+    for name, kind in wanted:
+        log(f"cf-ddns: keeping {name} (zone {zone}) at this host's {kind} IP, every {INTERVAL // 60} min")
+    last = {}
     while True:
-        try:
-            text = round_once(cf, lookup())
-        except (urllib.error.URLError, LookupError, KeyError, IndexError, ValueError) as e:
-            text = f"error: {getattr(e, 'code', '')} {e}".strip()
-            log(f"cf-ddns: {name}: {text}", syslog.LOG_ERR)
-        if text != last and not text.startswith(("changed", "error")):
-            print(f"cf-ddns: {text}", flush=True)       # journal only on change of state, no syslog noise
-        last = text
+        update_all(records, last)
         time.sleep(INTERVAL)
 
 

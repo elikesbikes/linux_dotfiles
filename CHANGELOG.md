@@ -7,6 +7,13 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.54.0] - 2026-12-30
+
+### Added
+- `cf-ddns` 1.1.0 (refs linux_dotfiles#91): several Cloudflare records per host, each following the line's public
+  IPv4 or the host's own Tailscale IPv4. hailmary's two records are in the table, to replace ddclient and the legacy
+  Tailscale script there. Not installed on hailmary yet. nursfly-srv's record is unchanged.
+
 ## [v1.53.0] - 2026-12-29
 
 ### Added

@@ -1,18 +1,23 @@
 ---
-revision: 3
-updated: 2026-12-07 19:35
+revision: 4
+updated: 2026-12-30 09:30
 ---
 
-# ddns: cf-ddns and nextdns-link-ip, DNS that follows the public IP
+# ddns: cf-ddns and nextdns-link-ip, DNS that follows the host's IP
 
-`cf-ddns` keeps one Cloudflare A record at the public IPv4 of the host's internet line. It runs as `ecloaiza` (user
+`cf-ddns` (v1.1.0) keeps the host's Cloudflare A records at the right IPv4: the internet line's public address
+(`public`) or the host's own Tailscale address (`tailscale`). It runs as `ecloaiza` (user
 service, not root); the Cloudflare token comes from Proton Pass and stays in the process environment only.
 
-| Host | Record | Token (Proton Pass HOMELAB, field `password`) |
-|---|---|---|
-| nursfly-srv (mom's house, VM 102 on proxmox-prod-5s) | `router2.home.elikesbikes.com` | `cloudflare - nursfly-srv ddclient` (DNS Write + Zone Read on elikesbikes.com only) |
+| Host | Record | Follows | Token (Proton Pass HOMELAB, field `password`) |
+|---|---|---|---|
+| nursfly-srv (mom's house, VM 102 on proxmox-prod-5s) | `router2.home.elikesbikes.com` | public | `cloudflare - nursfly-srv ddclient` (DNS Write + Zone Read on elikesbikes.com only) |
+| hailmary (**not installed yet**, 2026-12-30) | `router.elikesbikes.com` | public | `cloudflare - hailmary ddclient` (to be created, same scope) |
+| hailmary (**not installed yet**, 2026-12-30) | `hailmary.home.elikesbikes.com` | tailscale | the same token |
 
-Home's `router.elikesbikes.com` is still kept by the system ddclient on hailmary (`use=web, web=ipify-ipv4`).
+Until cf-ddns is installed on hailmary, home's `router.elikesbikes.com` is kept by the system ddclient there
+(`use=web, web=ipify-ipv4`) and `hailmary.home.elikesbikes.com` by the legacy `scripts/linux/DDNS/tailscale` script
+from root's crontab. Both use the Cloudflare Global API key, which cf-ddns replaces (linux_dotfiles#91).
 
 ## nextdns-link-ip: NextDNS linked IP (v1.0.1, 2026-12-07)
 
@@ -51,7 +56,8 @@ writes only when two independent services agree on one public, global IPv4.
    in its TPM; every load goes to syslog) and runs `cf-ddns` with it in the environment.
 2. Every 5 minutes: ask Cloudflare's 1.1.1.1 trace and icanhazip for the public IP. Both must answer the same IPv4,
    and it must be global (not private, CGNAT, loopback, reserved, or Cloudflare's resolvers 1.0.0.0/24 and
-   1.1.1.0/24). Otherwise nothing is written and the reason is logged.
+   1.1.1.0/24). Otherwise nothing is written and the reason is logged. A `tailscale` record instead needs
+   `tailscale ip -4` to give exactly one address inside 100.64.0.0/10. A problem with one record never stops the others.
 3. Read the record through the API and write only when it differs (TTL and DNS-only setting are left as they are).
    The record is never created or deleted here; create it once.
 4. Changes, refusals and errors go to syslog (tag `cf-ddns` → Graylog).
@@ -71,7 +77,7 @@ systemctl --user daemon-reload && systemctl --user enable --now cf-ddns
 
 A new host needs its record in `RECORDS` in `cf-ddns` and its own `cloudflare - <host> ddclient` token.
 
-**Tests:** `python -m pytest -q -W error scripts/ddns/` (16 tests: 7 cf-ddns, 9 nextdns-link-ip; no network).
+**Tests:** `python -m pytest -q -W error scripts/ddns/` (21 tests: 12 cf-ddns, 9 nextdns-link-ip; no network).
 
 ## Revision History
 
@@ -80,3 +86,4 @@ A new host needs its record in `RECORDS` in `cf-ddns` and its own `cloudflare - 
 | 1 | 2026-12-03 18:01 | New: `cf-ddns` v1.0.0 for router2.home.elikesbikes.com from nursfly-srv (owner: "own updater" after ddclient wrote 1.0.1.1). |
 | 2 | 2026-12-07 19:33 | New: `nextdns-link-ip` v1.0.0 on hailmary (home profiles) and nursfly-srv (mom's profile) (owner: "go, home and mom", after mom's IP changed and only the CheckMK check noticed). |
 | 3 | 2026-12-07 19:35 | `nextdns-link-ip` v1.0.1: logs through syslog only (every line reached Graylog twice). Tested live: started on hailmary and nursfly-srv, all profiles already linked; one Graylog copy per line. |
+| 4 | 2026-12-30 09:30 | `cf-ddns` v1.1.0: several records per host, each `public` or `tailscale`; hailmary's two records added, to replace ddclient and the legacy Tailscale script (linux_dotfiles#91). Tested: 21 tests, both address lookups run live on hailmary. Not tested: a real write from hailmary (its token does not exist yet). |

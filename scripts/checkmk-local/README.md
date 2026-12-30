@@ -1,6 +1,6 @@
 ---
-revision: 22
-updated: 2026-12-13
+revision: 23
+updated: 2026-12-30
 ---
 
 # CheckMK local checks
@@ -232,13 +232,13 @@ Key and profile name come from the Proton Pass item `nextdns - api key` (HOMELAB
 
 **Third service, `Cloudflare router.elikesbikes.com` (v1.3.0, step 3):** looks the record up in public DNS (DNS
 over HTTPS to `1.1.1.1`; no Cloudflare token, the record is DNS only, not proxied) and compares it with the home IP.
-ddclient on hailmary keeps it current (daemon every 5 min; plus the forced cron run, linux_dotfiles#40).
+`cf-ddns` on hailmary keeps it current (user service, every 5 min; it replaced ddclient on 2026-12-30).
 
 | State | When |
 |---|---|
 | OK | the record points at the home IP |
-| WARN | it points elsewhere (or has no A record) for less than 15 min: ddclient's interval plus the 5-min DNS cache |
-| CRIT | still wrong after 15 min: ddclient is not updating it |
+| WARN | it points elsewhere (or has no A record) for less than 15 min: cf-ddns's interval plus the 5-min DNS cache |
+| CRIT | still wrong after 15 min: cf-ddns is not updating it |
 | UNKNOWN | DNS cannot be asked, or the name does not exist |
 
 More records: add them to `CF_RECORDS` in the script (one service each).
@@ -306,3 +306,4 @@ loss of the link was not produced (an iptables REJECT in DOCKER-USER did not sto
 | 20 | 2026-12-05 | `blueiris-monitor-cache` v1.1.1: one Proton item for both NVRs (same `monitor` password on both, owner choice); no `... mom` item. |
 | 21 | 2026-12-05 | New: `openldap_replica` v1.0.0 on nursfly-srv (OpenLDAP replica phase 4): service `OpenLDAP replica`, CRIT when the container is down or not connected to the home provider. |
 | 22 | 2026-12-13 | `tailscale_peers` v1.2.1: Tailscale's "update available" health notice no longer turns hailmary's Tailscale service WARN (it was WARN for 47 h over 1.106.4 → 1.106.5); real health problems still WARN. 2 new tests (19 pass); checked against hailmary's live status (OK). |
+| 23 | 2026-12-30 | `isp_ip` v1.7.1: texts name cf-ddns as home's updater (ddclient turned off, linux_dotfiles#91). Root copy on hailmary pending (owner). |

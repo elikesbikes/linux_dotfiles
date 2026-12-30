@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CheckMK local check: the home internet line's public (ISP) IP.  (v1.7.0, 2026-12-03)
+"""CheckMK local check: the home internet line's public (ISP) IP.  (v1.7.1, 2026-12-30)
 
 Why: the owner wants to know the ISP IP and when it changes, because DNS (NextDNS linked IP, Cloudflare records) may
 then need updating (2026-12-03, "lets start small": this is step 1; NextDNS and Cloudflare comparisons come later and
@@ -28,9 +28,9 @@ most every ND_EVERY seconds. Key and profile name: Proton Pass item "nextdns - a
 
 Third kind of service, "Cloudflare <record>" (v1.3.0, step 3), one per name in CF_RECORDS: the record's A address
 as public DNS answers it (DNS over HTTPS to 1.1.1.1; no Cloudflare token: the records are DNS only, not proxied)
-compared with the home IP. The record is kept current by ddclient on hailmary (daemon, every 5 min); mom's line
-(v1.7.0) by cf-ddns on nursfly-srv (scripts/ddns, every 5 min). A mismatch is
-WARN for the first CF_GRACE seconds (ddclient interval + DNS cache TTL), CRIT after; UNKNOWN when DNS cannot be asked.
+compared with the home IP. The record is kept current by cf-ddns (scripts/ddns, every 5 min) on hailmary
+(since 2026-12-30; ddclient before) and, for mom's line (v1.7.0), on nursfly-srv. A mismatch is
+WARN for the first CF_GRACE seconds (cf-ddns interval + DNS cache TTL), CRIT after; UNKNOWN when DNS cannot be asked.
 
 Per machine (v1.5.0, owner "yes isp-mom" 2026-12-03): SITES, picked by the short host name, sets the CheckMK host and
 which comparisons run. hailmary (and any host not listed) = isp-home with all of the above. nursfly-srv (VM 102 on
@@ -62,7 +62,7 @@ NEXTDNS = SITE.get("nextdns", True)
 ND_FIELD = SITE.get("nd_field", "profile")   # Proton Pass field holding the profile name(s)
 LINE = SITE.get("line", "home")
 LINE_IP = "the home IP" if LINE == "home" else f"{LINE} IP"
-UPDATER = SITE.get("updater", "ddclient on hailmary (ddclient.service)")
+UPDATER = SITE.get("updater", "cf-ddns on hailmary (user service cf-ddns)")
 CHANGE_HINT = SITE.get("change_hint", "NextDNS linked IP and Cloudflare records may need updating")
 SERVICE = '"Public IP"'
 STATE = os.environ.get("ISP_IP_STATE", "/var/lib/check_mk_agent/cache/isp_ip.json")
@@ -76,7 +76,7 @@ ND_API = "https://api.nextdns.io"
 ND_EVERY = 600         # seconds between NextDNS API reads
 CF_RECORDS = SITE.get("cf_records", ("router.elikesbikes.com",))
 CF_DOH = "https://1.1.1.1/dns-query"
-CF_GRACE = 900         # seconds a mismatch may last before CRIT (ddclient every 5 min + 5 min DNS cache)
+CF_GRACE = 900         # seconds a mismatch may last before CRIT (cf-ddns every 5 min + 5 min DNS cache)
 CMK_CONTAINER, CMK_SITE_USER = "checkmk-prod-1", "elikesbikes"
 # A router WAN address in one of these is behind another NAT (an ISP router or carrier NAT), not the ISP IP itself.
 BEHIND_NAT = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10",

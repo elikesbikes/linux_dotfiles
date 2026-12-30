@@ -3,7 +3,7 @@
 
 Each record follows one address (kind in RECORDS):
   public     this internet line's public IPv4
-  tailscale  this host's own Tailscale IPv4 (v1.1.0; replaces scripts/linux/DDNS/tailscale on hailmary)
+  tailscale  this host's own Tailscale IPv4 (v1.1.0; replaced a legacy root cron script on hailmary)
 
 Why: mom's house (behind router-prod-2, double NAT) needs what home has: a public record that follows the ISP IP
 (owner 2026-12-03: router2.home.elikesbikes.com, updated from nursfly-srv, the VM at her house). It replaces ddclient

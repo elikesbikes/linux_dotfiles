@@ -165,7 +165,7 @@ def test_cloudflare_mismatch_warns_then_goes_crit_after_grace():
     state, text, since = ii.judge_record("r.example", A, ([B], None), None, NOW)
     assert state == 1 and since == NOW and f"-> {B}, but home is {A}" in text
     state, text, since2 = ii.judge_record("r.example", A, ([B], None), since, NOW + 901)
-    assert state == 2 and since2 == NOW and "it is not being updated (check ddclient on hailmary" in text
+    assert state == 2 and since2 == NOW and "it is not being updated (check cf-ddns on hailmary" in text
 
 
 def test_cloudflare_mismatch_clears_when_fixed():

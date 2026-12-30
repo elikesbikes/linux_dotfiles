@@ -7,6 +7,15 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.54.2] - 2026-12-30
+
+### Removed
+- `scripts/linux/DDNS`: the ddclient wrapper and the legacy Tailscale updater, replaced by `cf-ddns`
+  (refs linux_dotfiles#91).
+
+### Changed
+- CheckMK check `isp_ip` 1.7.1: its texts name cf-ddns as the updater of home's record.
+
 ## [v1.54.1] - 2026-12-30
 
 ### Changed

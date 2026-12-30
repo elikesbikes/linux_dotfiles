@@ -65,7 +65,7 @@ This repo is meant to be **read**, not just cloned.
 ├── exports/                # Exported desktop / OS-level settings (dconf, keys)
 ├── scripts/                # Onboarding system + standalone homelab scripts
 │   ├── onboarding/         # Idempotent, gum-driven host onboarding
-│   ├── linux/              # DDNS, firewall, keybindings, sudoers helpers
+│   ├── linux/              # Firewall, keybindings, sudoers helpers
 │   ├── proxmox/            # Proxmox backup notifications
 │   ├── truenas/            # Replication monitoring
 │   └── urbackup/           # Snapshot / backup tooling
@@ -218,7 +218,7 @@ Beyond onboarding, `scripts/` ships standalone homelab tooling. Each directory h
 | `scripts/hermes-secrets/`         | Hermes key helper (`secrets.command`): Honcho key from Proton with the host's own PAT, nothing on disk (case) |
 | `scripts/claude/reviere-data-guard/` | Claude Code hook: asks the owner before a session touches the Reviere journal's data; root-owned install |
 | `scripts/hermes-secrets/`         | Hermes key helper (`secrets.command`): Honcho key from Proton with the host's own PAT, nothing on disk (case) |
-| `scripts/linux/DDNS/`             | Dynamic DNS updater                          |
+| `scripts/ddns/`                   | Dynamic DNS updaters (Cloudflare, NextDNS)   |
 | `scripts/linux/firewall-external/`| External firewall rule application           |
 | `scripts/linux/idrive-monitor/`   | iDrive backup monitoring                     |
 | `scripts/linux/keybindings/`      | GNOME keybinding backup / restore            |

@@ -7,6 +7,12 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.54.1] - 2026-12-30
+
+### Changed
+- Docs: `cf-ddns` is installed and tested on hailmary; the `scripts/linux/DDNS` ddclient wrapper is marked retired
+  (refs linux_dotfiles#91).
+
 ## [v1.54.0] - 2026-12-30
 
 ### Added

@@ -1,6 +1,6 @@
 ---
-revision: 4
-updated: 2026-12-30 09:30
+revision: 5
+updated: 2026-12-30 09:45
 ---
 
 # ddns: cf-ddns and nextdns-link-ip, DNS that follows the host's IP
@@ -12,12 +12,12 @@ service, not root); the Cloudflare token comes from Proton Pass and stays in the
 | Host | Record | Follows | Token (Proton Pass HOMELAB, field `password`) |
 |---|---|---|---|
 | nursfly-srv (mom's house, VM 102 on proxmox-prod-5s) | `router2.home.elikesbikes.com` | public | `cloudflare - nursfly-srv ddclient` (DNS Write + Zone Read on elikesbikes.com only) |
-| hailmary (**not installed yet**, 2026-12-30) | `router.elikesbikes.com` | public | `cloudflare - hailmary ddclient` (to be created, same scope) |
-| hailmary (**not installed yet**, 2026-12-30) | `hailmary.home.elikesbikes.com` | tailscale | the same token |
+| hailmary | `router.elikesbikes.com` | public | `cloudflare - hailmary ddclient` (DNS Edit + Zone Read on elikesbikes.com only) |
+| hailmary | `hailmary.home.elikesbikes.com` | tailscale | the same token |
 
-Until cf-ddns is installed on hailmary, home's `router.elikesbikes.com` is kept by the system ddclient there
-(`use=web, web=ipify-ipv4`) and `hailmary.home.elikesbikes.com` by the legacy `scripts/linux/DDNS/tailscale` script
-from root's crontab. Both use the Cloudflare Global API key, which cf-ddns replaces (linux_dotfiles#91).
+cf-ddns has run on hailmary since 2026-12-30. The system ddclient and root's cron line for the legacy
+`scripts/linux/DDNS/tailscale` script write the same two values until the owner turns them off; both use the
+Cloudflare Global API key, which this replaces (linux_dotfiles#91).
 
 ## nextdns-link-ip: NextDNS linked IP (v1.0.1, 2026-12-07)
 
@@ -87,3 +87,4 @@ A new host needs its record in `RECORDS` in `cf-ddns` and its own `cloudflare - 
 | 2 | 2026-12-07 19:33 | New: `nextdns-link-ip` v1.0.0 on hailmary (home profiles) and nursfly-srv (mom's profile) (owner: "go, home and mom", after mom's IP changed and only the CheckMK check noticed). |
 | 3 | 2026-12-07 19:35 | `nextdns-link-ip` v1.0.1: logs through syslog only (every line reached Graylog twice). Tested live: started on hailmary and nursfly-srv, all profiles already linked; one Graylog copy per line. |
 | 4 | 2026-12-30 09:30 | `cf-ddns` v1.1.0: several records per host, each `public` or `tailscale`; hailmary's two records added, to replace ddclient and the legacy Tailscale script (linux_dotfiles#91). Tested: 21 tests, both address lookups run live on hailmary. Not tested: a real write from hailmary (its token does not exist yet). |
+| 5 | 2026-12-30 09:45 | Installed on hailmary. Tested live there with two throwaway records, one per kind: both corrected from 192.0.2.1, second round wrote nothing, both deleted. |

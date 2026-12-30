@@ -1,5 +1,8 @@
 # DDNS Update Script (ddclient wrapper)
 
+> **Retired 2026-12-30. Do not schedule it.** It duplicated the ddclient service, and `ddclient -verbose` writes the
+> Cloudflare key into the log (linux_dotfiles#40, #91). Use `cf-ddns` in `scripts/ddns/`.
+
 This directory contains a small wrapper script around **ddclient** to ensure
 Dynamic DNS updates are run on a schedule and logged consistently.
 

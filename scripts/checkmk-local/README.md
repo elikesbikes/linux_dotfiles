@@ -318,5 +318,5 @@ loss of the link was not produced (an iptables REJECT in DOCKER-USER did not sto
 | 20 | 2026-12-05 | `blueiris-monitor-cache` v1.1.1: one Proton item for both NVRs (same `monitor` password on both, owner choice); no `... mom` item. |
 | 21 | 2026-12-05 | New: `openldap_replica` v1.0.0 on nursfly-srv (OpenLDAP replica phase 4): service `OpenLDAP replica`, CRIT when the container is down or not connected to the home provider. |
 | 22 | 2026-12-13 | `tailscale_peers` v1.2.1: Tailscale's "update available" health notice no longer turns hailmary's Tailscale service WARN (it was WARN for 47 h over 1.106.4 → 1.106.5); real health problems still WARN. 2 new tests (19 pass); checked against hailmary's live status (OK). |
-| 23 | 2026-12-30 | `isp_ip` v1.7.1: texts name cf-ddns as home's updater (ddclient turned off, linux_dotfiles#91). Root copy on hailmary pending (owner). |
-| 24 | 2026-12-30 | `docker_containers` on hailmary: new list `docker-expected.hailmary.conf`, all 64 containers (tutorials#196). Run there as the normal user: 65 services OK in 3.6 s. Root install pending (owner). |
+| 23 | 2026-12-30 | `isp_ip` v1.7.1: texts name cf-ddns as home's updater (ddclient turned off, linux_dotfiles#91). Installed on hailmary. |
+| 24 | 2026-12-30 | `docker_containers` on hailmary: new list `docker-expected.hailmary.conf`, all 64 containers (tutorials#196). Run there as the normal user: 65 services OK in 3.6 s. Installed by the owner and added in CheckMK the same day, all OK. |

@@ -7,6 +7,11 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.55.1] - 2026-12-30
+
+### Changed
+- Docs: the hailmary CheckMK installs (`docker_containers`, `isp_ip` 1.7.1) are done.
+
 ## [v1.55.0] - 2026-12-30
 
 ### Added

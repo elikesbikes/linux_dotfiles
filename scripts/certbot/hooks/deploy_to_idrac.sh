@@ -39,6 +39,10 @@ unset IDRAC_PASS
 # verification falls back to an unverified connection, and says so.
 TLS=()
 if ! curl -s -m 15 -o /dev/null "$BASE"; then
+    if ! curl -sk -m 15 -o /dev/null "$BASE"; then
+        echo "deploy_to_idrac: no answer from $FQDN ($(getent hosts "$FQDN" | cut -d' ' -f1)) on port 443" >&2
+        exit 1
+    fi
     echo "deploy_to_idrac: $FQDN does not present a valid certificate, connecting without verification"
     TLS=(-k)
 fi

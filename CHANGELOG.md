@@ -7,6 +7,11 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.56.1] - 2026-12-30
+
+### Changed
+- Docs: `docker_containers` 2.0.0 is installed on hailmary; planned nightly container stops alert (tutorials#198).
+
 ## [v1.56.0] - 2026-12-30
 
 ### Added

@@ -1,5 +1,5 @@
 ---
-revision: 25
+revision: 26
 updated: 2026-12-30
 ---
 
@@ -35,6 +35,9 @@ containers` names it. A line `!pattern` in the list means known, not watched. Te
 
 CheckMK's own `mk_docker.py` was tried on hailmary on 2026-12-30 and not used: every container becomes a CheckMK host
 that must be created by hand in the Raw edition, new containers go unnoticed, and it took 10 s (this: 2.4 s).
+
+A container that is stopped on a schedule goes CRIT like any other: on hailmary Home Assistant stops `nextcloud_app`,
+`jellyfin-prod-1` and `immich_server` from 16:19 to 09:16 (tutorials#198).
 
 Install (hailmary; same files with the other host's list elsewhere):
 
@@ -332,3 +335,4 @@ loss of the link was not produced (an iptables REJECT in DOCKER-USER did not sto
 | 23 | 2026-12-30 | `isp_ip` v1.7.1: texts name cf-ddns as home's updater (ddclient turned off, linux_dotfiles#91). Installed on hailmary. |
 | 24 | 2026-12-30 | `docker_containers` on hailmary: new list `docker-expected.hailmary.conf`, all 64 containers (tutorials#196). Run there as the normal user: 65 services OK in 3.6 s. Installed by the owner and added in CheckMK the same day, all OK. |
 | 25 | 2026-12-30 | `docker_containers` v2.0.0 (rewritten in Python): memory and CPU per container, restart loops, unlisted containers. Tested: 13 tests, a read-only run on hailmary (66 services OK, 2.4 s), real faults with throwaway containers on tars. endurance's list gained the two Arcane helpers. Root install pending on hailmary and endurance (owner). |
+| 26 | 2026-12-30 | v2.0.0 installed on hailmary by the owner and added in CheckMK: memory and CPU graphs present. Known: three containers that Home Assistant stops every night alert at 16:21 (tutorials#198). endurance still runs v1. |

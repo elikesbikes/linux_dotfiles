@@ -5,7 +5,7 @@
       "Bash(scp:*)"
     ]
   },
-  "model": "opus[1m]",
+  "model": "fable",
   "hooks": {
     "PreToolUse": [
       {

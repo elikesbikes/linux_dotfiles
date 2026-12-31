@@ -7,6 +7,14 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.57.0] - 2026-12-31
+
+### Added
+- `scripts/certbot/hooks/deploy_to_idrac.sh`: certbot deploy hook that installs a renewed certificate on a Dell
+  iDRAC 9 through Redfish (key upload, certificate import, iDRAC restart, check of what it serves). The iDRAC is the
+  lineage's own name; the login comes from Proton Pass item `idrac - <short host> svc-certbot`. First use:
+  `proxmox-prod-1i.home.elikesbikes.com`, renewed by hailmary's daily certbot run (refs adastra#256).
+
 ## [v1.56.2] - 2026-12-30
 
 ### Changed

@@ -7,6 +7,11 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.56.2] - 2026-12-30
+
+### Changed
+- Docs: the planned nightly container stops on hailmary have a CheckMK downtime (tutorials#198).
+
 ## [v1.56.1] - 2026-12-30
 
 ### Changed

@@ -57,7 +57,7 @@ echo "--- iDRAC certificate deploy: $FQDN ---"
 python3 - "$KEY" "$CERT" "$TMP" <<'PY'
 import json, sys
 key, cert, tmp = sys.argv[1:4]
-json.dump({"SSLKey": open(key).read()}, open(f"{tmp}/key.json", "w"))
+json.dump({"SSLKeyString": open(key).read()}, open(f"{tmp}/key.json", "w"))
 json.dump({"CertificateType": "Server", "SSLCertificateFile": open(cert).read()}, open(f"{tmp}/cert.json", "w"))
 json.dump({"ResetType": "GracefulRestart"}, open(f"{tmp}/reset.json", "w"))
 PY

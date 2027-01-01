@@ -7,6 +7,12 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.59.0] - 2027-01-01
+
+### Added
+- `scripts/proxmox/ups-guard/` v1.0.0: shuts a host down cleanly before the UPS battery is empty, without storing a
+  NUT password. First use: proxmox-prod-6s (refs adastra#163).
+
 ## [v1.58.0] - 2027-01-01
 
 ### Added

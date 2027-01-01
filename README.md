@@ -211,6 +211,7 @@ Beyond onboarding, `scripts/` ships standalone homelab tooling. Each directory h
 | Path                              | Purpose                                      |
 |-----------------------------------|----------------------------------------------|
 | `scripts/checkmk-local/`          | CheckMK local checks; `tailscale_peers`: one "Tailscale" service per always-up host, from hailmary |
+| `scripts/proxmox/ups-guard/`      | Clean shutdown of a Proxmox host before the UPS battery is empty |
 | `scripts/xcode-finish-setup/`     | kipp: finishes an automatic Xcode update (first-launch setup, Metal toolchain) |
 | `scripts/claude/`                 | `claude-proton`: Claude Code with its OAuth token from Proton, nothing on disk (murph) |
 | `relink_skills` (functions.sh)    | Every host (needed on Omarchy): keeps `~/.claude/skills` a real folder of per-skill links into adastra, so Omarchy updates can add their skill links |

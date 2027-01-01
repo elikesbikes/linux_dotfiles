@@ -1,0 +1,14 @@
+[Unit]
+Description=Shut down cleanly before the UPS battery is empty
+Documentation=https://gitlab.home.elikesbikes.com/ecloaiza/linux_dotfiles
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/default/ups-guard
+ExecStart=/usr/bin/python3 -I /usr/local/lib/ups-guard/ups_guard.py $UPS_GUARD_ARGS
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

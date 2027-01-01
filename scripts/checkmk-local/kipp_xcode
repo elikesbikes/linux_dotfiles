@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""CheckMK local check v1.0.0: can kipp still build iOS apps? Service `Xcode` on host kipp (piggyback).
+
+Runs in hailmary's agent. Every 30 minutes it logs in to kipp as ecloaiza (the agent is root, ecloaiza holds the SSH
+key) and tests Xcode itself: first-launch setup, an iPhone simulator, the Metal toolchain. It does not ask the repair
+job on kipp (scripts/xcode-finish-setup), so it also notices when that job fails. A problem stays OK with a note for
+GRACE seconds, the time the repair job needs; then CRIT. Nothing is changed on kipp.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+
+USER, HOST = "ecloaiza", "kipp"
+CACHE = "/var/lib/check_mk_agent/cache/kipp_xcode.json"
+OK_EVERY, BAD_EVERY, GRACE = 1800, 300, 3600
+REMOTE = r"""
+v=$(plutil -extract CFBundleShortVersionString raw -o - /Applications/Xcode.app/Contents/version.plist 2>/dev/null)
+echo "version=$v"
+xcodebuild -checkFirstLaunchStatus >/dev/null 2>&1 && echo setup=ok || echo setup=bad
+xcrun simctl list devices available 2>/dev/null | grep -q iPhone && echo sims=ok || echo sims=bad
+xcrun metal --version >/dev/null 2>&1 && echo metal=ok || echo metal=bad
+"""
+WORDS = {"setup": "first-launch setup not finished", "sims": "no iPhone simulator", "metal": "Metal toolchain missing"}
+
+
+def probe():
+    """Return the dict the remote script printed, or None when kipp does not answer."""
+    cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", HOST, "bash -s"]
+    if os.geteuid() == 0:
+        cmd = ["runuser", "-u", USER, "--", "env", f"HOME=/home/{USER}"] + cmd
+    try:
+        r = subprocess.run(cmd, input=REMOTE, capture_output=True, text=True, timeout=40)
+    except subprocess.TimeoutExpired:
+        return None
+    d = dict(x.split("=", 1) for x in r.stdout.splitlines() if "=" in x)
+    return d if set(WORDS) <= set(d) else None
+
+
+def judge(d, bad_since, now):
+    """(state, text, bad_since)"""
+    if d is None:
+        return 3, "kipp does not answer over SSH, Xcode not checked", bad_since
+    bad = [w for k, w in WORDS.items() if d[k] != "ok"]
+    name = f"Xcode {d.get('version') or '?'}"
+    if not bad:
+        return 0, f"{name}: setup, simulators and Metal OK", None
+    bad_since = bad_since or now
+    if now - bad_since < GRACE:
+        return 0, f"{name}: {', '.join(bad)}; the repair job has until {time.strftime('%H:%M', time.localtime(bad_since + GRACE))}", bad_since
+    return 2, f"{name}: {', '.join(bad)}. iOS builds fail. Log on kipp: /var/log/xcode-finish-setup.log", bad_since
+
+
+def main():
+    now = time.time()
+    try:
+        with open(CACHE) as f:
+            c = json.load(f)
+    except (OSError, ValueError):
+        c = {}
+    fresh = OK_EVERY if c.get("state") == 0 and not c.get("bad_since") else BAD_EVERY
+    if now - c.get("at", 0) >= fresh:
+        state, text, since = judge(probe(), c.get("bad_since"), now)
+        c = {"at": now, "state": state, "text": text, "bad_since": since}
+        try:
+            with open(CACHE + ".new", "w") as f:
+                json.dump(c, f)
+            os.replace(CACHE + ".new", CACHE)
+        except OSError as e:
+            print(f"cache: {e}", file=sys.stderr)
+    print(f"<<<<{HOST}>>>>\n<<<local>>>\n{c['state']} \"Xcode\" - {c['text']}\n<<<<>>>>")
+
+
+if __name__ == "__main__":
+    main()

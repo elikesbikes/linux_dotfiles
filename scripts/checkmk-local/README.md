@@ -1,6 +1,6 @@
 ---
-revision: 27
-updated: 2026-12-30
+revision: 28
+updated: 2027-01-01
 ---
 
 # CheckMK local checks
@@ -20,6 +20,7 @@ Small scripts that add services to CheckMK through a host's agent. Each prints l
 | `ha_zigbee` (+ `homeassistant-monitor-cache`, `.service`) | hailmary | `Zigbee` + `Zigbee <device>` on home-assistant | agent `local/` folder (root-owned copy) |
 | `isp_ip` (+ `nextdns-monitor-cache`, `.service`) | hailmary; nursfly-srv | hailmary: `Public IP`, `NextDNS linked IP <profile>` (one per profile), `Cloudflare router.elikesbikes.com` on isp-home. nursfly-srv: `Public IP`, `NextDNS linked IP <profile>`, `Cloudflare router2.home.elikesbikes.com` on isp-mom | agent `local/` folder (root-owned copy) |
 | `openldap_replica` | nursfly-srv | `OpenLDAP replica` | agent `local/` folder (root-owned copy) |
+| `kipp_xcode` | hailmary | `Xcode` on kipp | agent `local/` folder (root-owned copy) |
 
 ## `docker_containers`: listed containers, their memory and CPU, and unlisted ones (v2.0.0)
 
@@ -37,7 +38,7 @@ CheckMK's own `mk_docker.py` was tried on hailmary on 2026-12-30 and not used: e
 that must be created by hand in the Raw edition, new containers go unnoticed, and it took 10 s (this: 2.4 s).
 
 A container that is stopped on a schedule goes CRIT like any other: on hailmary Home Assistant stops `nextcloud_app`,
-`jellyfin-prod-1` and `immich_server` from 16:19 to 09:16, covered by a nightly downtime in CheckMK (tutorials#198).
+`jellyfin-prod-1` and `immich_server` from 18:20 to 08:30, covered by a nightly downtime in CheckMK (tutorials#198).
 
 Install (hailmary; same files with the other host's list elsewhere):
 
@@ -46,6 +47,20 @@ cd ~/scripts/checkmk-local
 sudo install -m 644 docker-expected.hailmary.conf /etc/check_mk/docker-expected.conf
 sudo install -m 755 docker_containers /usr/lib/check_mk_agent/local/
 ```
+
+## `kipp_xcode`: can kipp still build iOS apps? (v1.0.0)
+
+An Xcode update leaves kipp without simulators and without the Metal toolchain. The job `../xcode-finish-setup` on kipp
+repairs that; this check tests the result itself, so it also notices when the job fails. Every 30 minutes (5 while
+something is wrong) it logs in to kipp as `ecloaiza` and tests the first-launch setup, an iPhone simulator and Metal.
+CRIT when something is still missing after an hour (until then OK with a note), UNKNOWN when kipp does not answer.
+Tests: `test_kipp_xcode.py` (3).
+
+```bash
+sudo install -o root -g root -m 755 ~/devops/github/linux_dotfiles/scripts/checkmk-local/kipp_xcode /usr/lib/check_mk_agent/local/
+```
+
+Then a service discovery on kipp.
 
 ## `tailscale_peers`: Tailscale on every always-up host (v1.2.0)
 
@@ -337,3 +352,4 @@ loss of the link was not produced (an iptables REJECT in DOCKER-USER did not sto
 | 25 | 2026-12-30 | `docker_containers` v2.0.0 (rewritten in Python): memory and CPU per container, restart loops, unlisted containers. Tested: 13 tests, a read-only run on hailmary (66 services OK, 2.4 s), real faults with throwaway containers on tars. endurance's list gained the two Arcane helpers. Root install pending on hailmary and endurance (owner). |
 | 26 | 2026-12-30 | v2.0.0 installed on hailmary by the owner and added in CheckMK: memory and CPU graphs present. Known: three containers that Home Assistant stops every night alert at 16:21 (tutorials#198). endurance still runs v1. |
 | 27 | 2026-12-30 | Those three containers have a nightly CheckMK downtime, 16:15 to 09:25 (site cron, not in this repo). |
+| 28 | 2027-01-01 | New: `kipp_xcode` v1.0.0 (service `Xcode` on kipp). Container stop times corrected: 18:20 to 08:30, CheckMK downtime 18:15 to 08:40 (moved 2026-12-31). |

@@ -7,6 +7,16 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.58.0] - 2027-01-01
+
+### Added
+- `scripts/xcode-finish-setup/`: LaunchDaemon for kipp that finishes an automatic Xcode update (first-launch setup,
+  Metal toolchain), so iOS builds no longer break after one (refs cooper-ios#84, sshtars-ios#152).
+- `scripts/checkmk-local/kipp_xcode` v1.0.0: CheckMK service `Xcode` on kipp, run from hailmary.
+
+### Changed
+- Docs: the nightly container stop on hailmary is 18:20 to 08:30.
+
 ## [v1.57.0] - 2026-12-31
 
 ### Added

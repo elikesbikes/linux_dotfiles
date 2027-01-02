@@ -26,6 +26,8 @@ its OS (Linux or macOS):
                                                                       (owner OK 2026-10-29, incl. anxiety + labs)
                                         monitoring                    CheckMK: what is not OK on any monitored host
                                         monitoring-host <name>        CheckMK: every check of one monitored host
+                                        vulnerabilities               Wazuh: known vulnerabilities per host, by severity
+                                        vulnerabilities-host <name>   Wazuh: one host's worst Critical/High packages
 Python 3.9 compatible on purpose (macOS ships 3.9).
 """
 
@@ -59,6 +61,9 @@ PASS_CLI = LIB + "/pass-cli"
 # CheckMK state (hailmary only). Livestatus can also take COMMANDs, so the account never gets `lq`: the root-owned
 # helper runs two constant GET queries and takes no arguments (one exact sudo rule, as UNSEAL).
 CHECKMK_READ = LIB + "/checkmk-read"
+# Wazuh vulnerability state (hailmary only). The root-owned helper runs two constant _search requests inside the
+# indexer container with the admin certificate that already lives there, and takes no arguments (one exact sudo rule).
+WAZUH_VULN_READ = LIB + "/wazuh-vuln-read"
 PAT_HANDLE = "0x81010003"
 MCC_KEY_TITLE = "MCC - MCC_TOKEN_HERMES_DIAG"
 
@@ -120,11 +125,12 @@ PROFILES = {
         "mcc": True,
         "fitness": True,
         "checkmk": True,
+        "wazuh": True,
         "containers": ("tesseract-mcc-bot", "lazarus-mcc-bot", "mcc-n8n"),
         "units": ("mcc-runner.service",),
     },
 }
-DEFAULT_PROFILE = {"mcc": False, "fitness": False, "checkmk": False, "containers": (), "units": ()}
+DEFAULT_PROFILE = {"mcc": False, "fitness": False, "checkmk": False, "wazuh": False, "containers": (), "units": ()}
 
 # Names kept for the sudoers generator and existing callers (hailmary's lists).
 CONTAINERS = PROFILES["hailmary"]["containers"]
@@ -244,6 +250,8 @@ def available_commands(profile, osname):
         cmds += ["status", "component <name>"]
     if profile.get("checkmk"):
         cmds += ["monitoring", "monitoring-host <name>"]
+    if profile.get("wazuh"):
+        cmds += ["vulnerabilities", "vulnerabilities-host <name>"]
     if profile.get("containers"):
         cmds.append("container-logs <name>")
     if profile.get("units"):
@@ -254,8 +262,8 @@ def available_commands(profile, osname):
     return cmds
 
 
-NO_ARG = set(["help", "status", "monitoring"]) | set(GENERIC)
-ONE_ARG = set(["component", "monitoring-host", "container-logs", "service-journal"])
+NO_ARG = set(["help", "status", "monitoring", "vulnerabilities"]) | set(GENERIC)
+ONE_ARG = set(["component", "monitoring-host", "vulnerabilities-host", "container-logs", "service-journal"])
 
 
 def parse(request):
@@ -480,6 +488,69 @@ def _monitoring_host(name, hosts, services):
     return "\n".join(out) + "\n"
 
 
+SEVERITIES = ("Critical", "High", "Medium", "Low")
+_VULN_TEXT = re.compile(r"[^A-Za-z0-9._+:~-]")
+
+
+def _vt(value, most=60):
+    """A package name, version or CVE id from the index, safe to print on one line."""
+    return _VULN_TEXT.sub("", str(value))[:most]
+
+
+def _wazuh(run):
+    """(total, {host: {severity: count}}, {host: [package rows]}) from the helper's two JSON lines."""
+    lines = run(["sudo", "-n", WAZUH_VULN_READ]).splitlines()
+    try:
+        counts, worst = json.loads(lines[0]), json.loads(lines[1])
+        total = int(counts["hits"]["total"]["value"])
+        per_host = dict((_vt(b["key"]), dict((str(s["key"]), int(s["doc_count"])) for s in b["s"]["buckets"]))
+                        for b in counts["aggregations"]["h"]["buckets"])
+        packages = dict((_vt(b["key"]), b["p"]["buckets"]) for b in worst.get("aggregations", {}).get("h", {})
+                        .get("buckets", []))
+    except (ValueError, IndexError, KeyError, TypeError, AttributeError):
+        raise Unavailable("Wazuh did not answer")
+    return total, per_host, packages
+
+
+def _sev_counts(sev):
+    other = sum(n for k, n in sev.items() if k not in SEVERITIES)
+    return ", ".join("%d %s" % (sev.get(k, 0), k.lower()) for k in SEVERITIES) + (", %d unrated" % other if other else "")
+
+
+def _vulnerabilities(total, per_host):
+    fleet = {}
+    for sev in per_host.values():
+        for k, n in sev.items():
+            fleet[k] = fleet.get(k, 0) + n
+    out = ["Wazuh: %d known vulnerabilities on %d hosts: %s" % (total, len(per_host), _sev_counts(fleet)),
+           "(packages installed on the hosts; container images are not included)"]
+    order = sorted(per_host, key=lambda h: (-per_host[h].get("Critical", 0), -per_host[h].get("High", 0), h))
+    out += ["- %s: %s" % (h, _sev_counts(per_host[h])) for h in order]
+    return "\n".join(out) + "\n"
+
+
+def _vulnerabilities_host(name, per_host, packages):
+    if name not in per_host:
+        raise Rejected("no such host in Wazuh. Hosts: " + ", ".join(sorted(per_host)))
+    rows = packages.get(name, [])
+    out = ["%s: %s" % (name, _sev_counts(per_host[name])),
+           "Worst %d packages by score (Critical and High only):" % len(rows)]
+    for r in rows:
+        try:
+            sev = dict((str(s["key"]), int(s["doc_count"])) for s in r["s"]["buckets"])
+            version = r["v"]["buckets"][0]["key"] if r["v"]["buckets"] else "?"
+            cves = [_vt(c["key"], 24) for c in r["c"]["buckets"]]
+            more = int(r["doc_count"]) - len(cves)
+            score = r["m"]["value"]
+            out.append("- %s %s: %d critical, %d high, worst score %s: %s%s" % (
+                _vt(r["key"]), _vt(version, 40), sev.get("Critical", 0), sev.get("High", 0),
+                "%.1f" % score if isinstance(score, (int, float)) else "?", ", ".join(cves),
+                " and %d more" % more if more > 0 else ""))
+        except (KeyError, IndexError, TypeError, ValueError):
+            continue
+    return "\n".join(out) + "\n"
+
+
 def _resolve(name, exists):
     for cand in BIN[name]:
         if exists(cand):
@@ -561,6 +632,13 @@ def execute(cmd, args, api_fetch=_api_fetch, run=_run, profile=None, osname=None
             raise Rejected("%s is not available on this host" % cmd)
         hosts, services = _checkmk(run)
         return _monitoring(hosts, services) if cmd == "monitoring" else _monitoring_host(args[0], hosts, services)
+
+    if cmd in ("vulnerabilities", "vulnerabilities-host"):
+        if not profile.get("wazuh"):
+            raise Rejected("%s is not available on this host" % cmd)
+        total, per_host, packages = _wazuh(run)
+        return _vulnerabilities(total, per_host) if cmd == "vulnerabilities" \
+            else _vulnerabilities_host(args[0], per_host, packages)
 
     if cmd == "fit":
         if not profile.get("fitness"):

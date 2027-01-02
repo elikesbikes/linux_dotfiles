@@ -44,6 +44,9 @@ def render():
         f"{ACCOUNT} {SUDO_HOST}=(root) NOPASSWD: {diag.UNSEAL} \"\"\n"
         "# CheckMK state through a root-owned helper with constant read-only queries: ONE exact command, no arguments.\n"
         f"{ACCOUNT} {SUDO_HOST}=(root) NOPASSWD: {diag.CHECKMK_READ} \"\"\n"
+        "# Wazuh vulnerability counts through a root-owned helper with constant read-only searches: ONE exact command, "
+        "no arguments.\n"
+        f"{ACCOUNT} {SUDO_HOST}=(root) NOPASSWD: {diag.WAZUH_VULN_READ} \"\"\n"
     )
 
 

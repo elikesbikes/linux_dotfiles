@@ -11,3 +11,5 @@ hermes-diag hailmary=(root) NOPASSWD: HERMES_DIAG
 hermes-diag hailmary=(root) NOPASSWD: /usr/local/lib/hermes-diag/unseal-pat ""
 # CheckMK state through a root-owned helper with constant read-only queries: ONE exact command, no arguments.
 hermes-diag hailmary=(root) NOPASSWD: /usr/local/lib/hermes-diag/checkmk-read ""
+# Wazuh vulnerability counts through a root-owned helper with constant read-only searches: ONE exact command, no arguments.
+hermes-diag hailmary=(root) NOPASSWD: /usr/local/lib/hermes-diag/wazuh-vuln-read ""

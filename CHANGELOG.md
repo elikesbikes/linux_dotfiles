@@ -7,6 +7,12 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.61.0] - 2027-01-01
+
+### Added
+- `scripts/home-assistant/ha-switch-on.sh` v1.0.0: turns on one Home Assistant switch, token from Proton Pass at run time.
+- case: `Super + Ctrl + M` turns on the Sempra monitor plug.
+
 ## [v1.60.2] - 2027-01-01
 
 ### Fixed

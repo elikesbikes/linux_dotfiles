@@ -77,12 +77,12 @@ if o.dictation_installed and o.dictation_installed() then
   o.bind_hold("F9", "Start dictation (push-to-talk)", "omarchy-dictation start", "Stop dictation (push-to-talk)", "omarchy-dictation stop")
 end
 
--- case only: turn on the Sempra monitor plug through Home Assistant (scripts/home-assistant/README.md).
+-- case only: switch the Sempra monitor plug on or off through Home Assistant (scripts/home-assistant/README.md).
 do
   local f = io.open("/etc/hostname", "r")
   local host = f and f:read("*l") or ""
   if f then f:close() end
   if host == "case" then
-    o.bind("SUPER + CTRL + M", "Sempra monitor on", "/home/ecloaiza/scripts/home-assistant/ha-switch-on.sh switch.kasa_office_sempra_montors 'Sempra monitor'")
+    o.bind("SUPER + CTRL + M", "Sempra monitor on/off", "/home/ecloaiza/scripts/home-assistant/ha-switch.sh toggle switch.kasa_office_sempra_montors 'Sempra monitor'")
   end
 end

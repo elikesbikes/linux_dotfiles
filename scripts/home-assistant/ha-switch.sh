@@ -46,9 +46,11 @@ CODE="$(ha -m 10 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/js
   -d "{\"entity_id\":\"$ENTITY\"}" "$HA_URL/api/services/switch/turn_$WANT")"
 [ "$CODE" = "200" ] || { unset HASS_TOKEN; fail "Home Assistant answered ${CODE:-nothing}"; }
 
-# Home Assistant answers 200 before the plug reports back: read the state to be sure.
+# Home Assistant answers 200 before the plug reports back, and this plug's state follows about 7 s later (measured
+# 2027-01-01). Turning the Sempra plug off also cuts the laptop's wired network (the adapter sits in that monitor), so
+# the first reads can fail while it moves to Wi-Fi. Read for up to 20 s before calling it a failure.
 STATE=""
-for _ in 1 2 3 4 5; do
+for _ in $(seq 1 20); do
   sleep 1
   STATE="$(state)"
   [ "$STATE" = "$WANT" ] && break

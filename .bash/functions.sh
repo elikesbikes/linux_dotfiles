@@ -1377,7 +1377,7 @@ gpull_tutorials() {
 #   host: hailmary | rocky | endurance | nursfly-srv   (omit to push only)
 #   rocky: dev deploy (deploy:rocky, added 2026-10-26); per-host differences go in docker-compose.rocky.yml.
 #   hailmary: the usual prod deploy.
-#   endurance: since 2026-10-05, only for hermes, honcho, open-webui and restic (restic added 2026-10-09). Plays the
+#   endurance: since 2026-10-05, only for hermes, honcho, open-webui, restic (2026-10-09) and house-call (2027-01-01). Plays the
 #   deploy:endurance job (runner "endurance-shell" on endurance; see
 #   tutorials/scripts/deploy-endurance.sh). Typing "endurance" is the approval.
 #   nursfly-srv: mom's site VM (2026-12-05), only socket-proxy and authelia. Plays deploy:nursfly-srv (runner
@@ -1418,9 +1418,9 @@ gacp_tutorials_wcopy() {
   # endurance accepts only these projects (same list as scripts/deploy-endurance.sh);
   # refuse BEFORE pushing anything.
   if [[ "${DEPLOY_HOST}" == "endurance" ]]; then
-    case " hermes honcho open-webui restic " in
+    case " hermes honcho open-webui restic house-call " in
       *" ${PROJECT_NAME} "*) ;;
-      *) echo "ERROR: '${PROJECT_NAME}' cannot be deployed to endurance (allowed: hermes honcho open-webui restic)"; return 1 ;;
+      *) echo "ERROR: '${PROJECT_NAME}' cannot be deployed to endurance (allowed: hermes honcho open-webui restic house-call)"; return 1 ;;
     esac
   fi
 

@@ -7,6 +7,11 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.60.1] - 2027-01-01
+
+### Changed
+- `gacp_tutorials_wcopy`: `house-call` (the service that rings the chattars app) may be deployed to endurance.
+
 ## [v1.60.0] - 2027-01-01
 
 ### Added

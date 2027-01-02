@@ -11,7 +11,7 @@ This project follows a pragmatic versioning model inspired by
 
 ### Added
 - `scripts/home-assistant/ha-switch.sh` v1.1.0: `on`, `off` and `toggle` for one Home Assistant switch
-  (linux_dotfiles#). `ha-switch-on.sh` stays as a wrapper for `on`.
+  (linux_dotfiles#96). `ha-switch-on.sh` stays as a wrapper for `on`.
 
 ### Changed
 - case: `Super + Ctrl + M` now flips the Sempra monitor plug (on when off, off when on); before it could only turn

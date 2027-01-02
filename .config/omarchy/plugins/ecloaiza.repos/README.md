@@ -38,6 +38,7 @@ Colours and fonts are the Omarchy theme's, like every bar widget. Strings are in
 
 | Version | Date | Change |
 |---|---|---|
+| 1.3.1 | 2027-01-01 | A silent helper is restarted after 12 minutes and the card says the list is old (linux_dotfiles#94) |
 | 1.3.0 | 2026-12-29 | Overwrite is now Replace: asks in the card first, offered for any local change (linux_dotfiles#88) |
 | 1.2.0 | 2026-12-29 | Overwrite button: pull and drop local changes (linux_dotfiles#85) |
 | 1.1.0 | 2026-12-29 | Pull button; Push button on tars only (linux_dotfiles#84) |

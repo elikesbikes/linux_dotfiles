@@ -9,6 +9,8 @@
     "other": "Repos: %1 need attention"
   },
   "state.loading": "Loading…",
+  "tooltip.stale": "Repos: the helper stopped answering, restarting it",
+  "state.stale": "The helper stopped answering, so this list is old. It is being restarted.",
   "state.none": "No favourites on this computer yet. Use Pick repos.",
   "state.ok": "in sync",
   "state.local": "not on the server",

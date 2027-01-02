@@ -7,6 +7,15 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.60.2] - 2027-01-01
+
+### Fixed
+- `repos-bar` froze for good when `~/devops` held a network share that stopped answering (linux_dotfiles#94): on
+  tars the Repos widget then showed a two-hour-old state and flagged a repo that was clean. The search for
+  checkouts no longer enters mount points, runs in its own process with a 20 second limit, and is reused for 10
+  minutes. Widget `ecloaiza.repos` 1.3.1: a helper that says nothing for 12 minutes is ended and restarted, and the
+  icon dims and the card says the list is old meanwhile.
+
 ## [v1.60.1] - 2027-01-01
 
 ### Changed

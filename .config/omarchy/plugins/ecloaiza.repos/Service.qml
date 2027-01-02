@@ -10,6 +10,10 @@ Item {
   property var shell: null
   property var snapshot: ({ ok: false, loading: true, host: "", favorites: [], all: [] })
 
+  // True when the helper has said nothing for far longer than its 5 minute refresh: what the bar shows is old.
+  property bool stale: false
+  property real heardAt: Date.now()
+
   readonly property string helper: Quickshell.env("HOME") + "/scripts/gitlab/repos-bar"
 
   function send(line) {
@@ -50,7 +54,11 @@ Item {
     if (line.length > 400000) return
     try {
       var parsed = JSON.parse(line)
-      if (parsed && Array.isArray(parsed.favorites) && Array.isArray(parsed.all)) root.snapshot = parsed
+      if (parsed && Array.isArray(parsed.favorites) && Array.isArray(parsed.all)) {
+        root.snapshot = parsed
+        root.heardAt = Date.now()
+        root.stale = false
+      }
     } catch (e) {
       console.warn("ecloaiza.repos: unreadable line from repos-bar")
     }
@@ -66,6 +74,21 @@ Item {
   }
 
   Process { id: terminalProc }
+
+  // A helper that stopped answering (it once hung on a dead network share, linux_dotfiles#94) is ended with
+  // SIGKILL, which is the only signal such a wait obeys; onExited then starts a new one.
+  Timer {
+    interval: 60000
+    running: true
+    repeat: true
+    onTriggered: {
+      if (Date.now() - root.heardAt < 12 * 60000) return
+      root.stale = true
+      root.heardAt = Date.now()
+      if (watchProc.running) watchProc.signal(9)
+      else watchProc.running = true
+    }
+  }
 
   Timer {
     id: restartTimer

@@ -210,5 +210,14 @@ changed tracked files or unpushed commits, behind or not; `changed` is the numbe
 went to the stash, the untracked file stayed; the Replace button on the live card (screenshot).
 **Not tested:** the question itself on screen and its two buttons (no way to click from a session).
 
+**Frozen helper fix (v1.60.2, linux_dotfiles#94):** on tars 2027-01-01 the helper hung at 18:31 inside an NFS mount
+below `~/devops/docker` (process state D, `rpc_wait_bit_killable`) and the widget kept the old state. Now the
+search for checkouts (`repos-bar discover`) skips every mount point listed in `/proc/self/mountinfo`, runs in its
+own process with a 20 s limit, and its list is reused for 10 minutes, so a new checkout can take that long to show
+in Pick repos. The widget's service ends a helper that has been silent for 12 minutes (SIGKILL) and starts a new
+one. **Tested on tars:** a folder named as a mount point is left out; a search that hangs is stopped after its
+limit and the last list is kept; `once` and `discover` (26 checkouts, 0.1 s); the watchdog with a paused helper
+(see the vault note for the result). **Not tested:** a real dead NFS mount.
+
 **On case 2026-12-29:** `once` runs (`host` case, no favourites picked yet) and the widget is on the live bar; the
 card was not opened there.

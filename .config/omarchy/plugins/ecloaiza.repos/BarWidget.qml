@@ -18,6 +18,7 @@ BarWidget {
   readonly property var favorites: snap.favorites || []
   readonly property var everything: snap.all || []
   readonly property bool loading: snap.loading === true
+  readonly property bool stale: service ? service.stale === true : false
   readonly property var off: favorites.filter(function(r) { return r.state !== "ok" })
   readonly property bool urgent: favorites.some(function(r) { return r.state === "behind" || r.state === "diverged" || r.state === "missing" })
 
@@ -96,8 +97,9 @@ BarWidget {
     bar: root.bar
     text: root.off.length > 0 ? "󱓎 " + Commons.I18n.formatNumber(root.off.length) : "󱓎"
     active: root.urgent
-    dimmed: root.loading || root.favorites.length === 0
+    dimmed: root.loading || root.stale || root.favorites.length === 0
     tooltipText: root.loading ? strings.t("tooltip.loading")
+      : root.stale ? strings.t("tooltip.stale")
       : root.favorites.length === 0 ? strings.t("tooltip.none")
       : root.off.length === 0 ? strings.t("tooltip.ok")
       : strings.tn("tooltip.off", root.off.length).arg(Commons.I18n.formatNumber(root.off.length))
@@ -167,6 +169,14 @@ BarWidget {
       }
 
       Plain { visible: root.loading; text: strings.t("state.loading"); opacity: 0.6; width: parent.width }
+      Plain {
+        visible: root.stale
+        text: strings.t("state.stale")
+        color: Commons.Color.urgent
+        width: parent.width
+        wrapMode: Text.Wrap
+        maximumLineCount: 3
+      }
       Plain {
         visible: !root.loading && !root.picking && root.favorites.length === 0
         text: strings.t("state.none")

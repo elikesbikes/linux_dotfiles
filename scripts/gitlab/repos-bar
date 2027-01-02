@@ -2,6 +2,7 @@
 """repos-bar - feed for the Omarchy bar widget `ecloaiza.repos`: are this computer's favourite repos in sync?
 
   repos-bar once     print one JSON snapshot and exit (read-only; for tests)
+  repos-bar discover print the git checkouts found under ~/devops as a JSON list and exit
   repos-bar watch    print one JSON line per refresh, for as long as stdin stays open.
                      The widget's service starts this once and writes commands to its stdin:
                        refresh
@@ -13,6 +14,8 @@
 
 Favourites are per computer: ~/.config/repos-bar/favorites.json (a list of checkout paths, not in any repo).
 Checkouts offered for picking: every git checkout up to four folders deep under ~/devops (worktrees left out).
+The search never enters a mount point (an NFS share that stopped answering froze the whole helper on 2027-01-01,
+linux_dotfiles#94), runs in a process of its own with a time limit, and its answer is reused for 10 minutes.
 
 For each favourite, without fetching and without touching the checkout:
   branch   the branch that is checked out
@@ -55,11 +58,15 @@ import urllib.request
 HOST = "gitlab.home.elikesbikes.com"
 API = f"https://{HOST}/api/v4"
 INTERVAL = 300
+DISCOVER_EVERY = 600    # seconds the list of checkouts is reused
+DISCOVER_LIMIT = 20     # seconds the search for checkouts may take before it is stopped
 PUSH_HOST = "tars"      # pushing from the bar is offered on this computer only
 ROOT = os.path.expanduser("~/devops")
 FAVORITES = os.environ.get("REPOS_BAR_FAVORITES") or os.path.expanduser("~/.config/repos-bar/favorites.json")
 TOKEN = None
 TOKEN_FAILED_AT = 0
+KNOWN = []              # checkouts found by the last search that finished
+KNOWN_AT = 0
 
 
 class ApiError(Exception):
@@ -111,10 +118,27 @@ def text(value, limit=80):
     return " ".join(str(value or "").split())[:limit]
 
 
+def mount_points():
+    """Every mount point, read from the kernel's table without touching any of them."""
+    points = set()
+    try:
+        with open("/proc/self/mountinfo") as handle:
+            for line in handle:
+                parts = line.split()
+                if len(parts) > 4:
+                    points.add(parts[4].encode().decode("unicode_escape"))
+    except (OSError, ValueError):
+        pass
+    return points
+
+
 def discover():
-    """Git checkouts under ~/devops, at most four folders deep. A worktree (.git is a file) is left out."""
+    """Git checkouts under ~/devops, at most four folders deep. A worktree (.git is a file) is left out.
+    A mount point is never entered or looked at: a network share that stopped answering would block for good."""
     found = []
+    mounted = mount_points()
     for base, dirs, _ in os.walk(ROOT):
+        dirs[:] = [d for d in dirs if os.path.join(base, d) not in mounted]
         depth = base[len(ROOT):].count(os.sep)
         if os.path.isdir(os.path.join(base, ".git")):
             found.append(base)
@@ -125,6 +149,24 @@ def discover():
             continue
         dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("node_modules", "DerivedData", "build")]
     return sorted(found)[:300]
+
+
+def known():
+    """The checkouts on this computer. Searched in a separate process that is stopped after DISCOVER_LIMIT
+    seconds, so a folder that hangs cannot stop the favourites from being read; the last good list is kept."""
+    global KNOWN, KNOWN_AT
+    if KNOWN_AT and time.time() - KNOWN_AT < DISCOVER_EVERY:
+        return KNOWN
+    try:
+        out = subprocess.run([sys.executable, os.path.abspath(__file__), "discover"], capture_output=True, text=True,
+                             timeout=DISCOVER_LIMIT, stdin=subprocess.DEVNULL)
+        data = json.loads(out.stdout) if out.returncode == 0 else None
+    except (subprocess.SubprocessError, OSError, ValueError):
+        data = None
+    if isinstance(data, list):
+        KNOWN = [p for p in data if isinstance(p, str)][:300]
+        KNOWN_AT = time.time()
+    return KNOWN
 
 
 def favorites():
@@ -316,8 +358,7 @@ def snapshot():
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
         rows = list(pool.map(inspect, favs))
     rows.sort(key=lambda r: r["name"].lower())
-    known = discover()
-    every = [{"path": p, "name": text(os.path.relpath(p, ROOT), 80), "fav": p in favs} for p in known]
+    every = [{"path": p, "name": text(os.path.relpath(p, ROOT), 80), "fav": p in favs} for p in known()]
     return {"ok": True, "at": int(time.time()), "host": text(socket.gethostname(), 40), "favorites": rows, "all": every}
 
 
@@ -329,7 +370,7 @@ def command(line):
         return True
     if verb in ("fav", "unfav") and arg:
         favs = favorites()
-        if verb == "fav" and arg in discover() and arg not in favs:
+        if verb == "fav" and arg in known() and arg not in favs:
             save(favs + [arg])
         elif verb == "unfav" and arg in favs:
             save([p for p in favs if p != arg])
@@ -370,6 +411,9 @@ def watch():
 def main(argv):
     if argv == ["once"]:
         emit(snapshot())
+        return 0
+    if argv == ["discover"]:
+        sys.stdout.write(json.dumps(discover()) + "\n")
         return 0
     if argv == ["watch"]:
         try:

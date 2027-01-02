@@ -7,6 +7,20 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.63.0] - 2027-01-01
+
+### Added
+- `scripts/home-assistant/ha-switch.sh` v1.1.0: `on`, `off` and `toggle` for one Home Assistant switch
+  (linux_dotfiles#). `ha-switch-on.sh` stays as a wrapper for `on`.
+
+### Changed
+- case: `Super + Ctrl + M` now flips the Sempra monitor plug (on when off, off when on); before it could only turn
+  it on.
+
+### Fixed
+- The state check after a switch waited 5 s, but Home Assistant shows this plug's new state about 7 s after the
+  command, so a switch that worked was reported as failed. It now reads for up to 20 s.
+
 ## [v1.62.0] - 2027-01-01
 
 ### Added

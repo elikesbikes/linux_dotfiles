@@ -1,6 +1,6 @@
 ---
-revision: 8
-updated: 2026-11-12 20:03
+revision: 9
+updated: 2027-01-01 19:10
 ---
 
 # hermes-diag: read-only diagnostics for the Hermes agent
@@ -26,7 +26,7 @@ Hermes is an AI agent, so nothing here depends on it behaving. Enforcement is on
 | Source pin and key restrictions | `/etc/ssh/hermes-diag.authorized_keys` (root-owned) | `from="<endurance ip>",restrict,command=…`: one key, one source address, no tty, no forwarding |
 | sshd `Match User hermes-diag` | `/etc/ssh/sshd_config.d/60-hermes-diag.conf` | `ForceCommand` to the gate, public key only, no tty or forwarding, root-owned key file |
 | The gate | `/usr/local/lib/hermes-diag/diag.py` (root-owned) | allowlisted subcommands, exact-match arguments, no shell, secrets redacted, output capped, every request logged |
-| sudo | `/etc/sudoers.d/60-hermes-diag`, from `sudoers/sudoers.d/60-hermes-diag` in this repo | the account may run only four EXACT commands (no wildcards) as root: `docker logs --tail 200 <container>` and `journalctl -u mcc-runner.service …`. The rule names the host (`hermes-diag hailmary=…`), so it does nothing on any other machine |
+| sudo | `/etc/sudoers.d/60-hermes-diag`, from `sudoers/sudoers.d/60-hermes-diag` in this repo | the account may run only EXACT commands (no wildcards) as root: `docker logs --tail 200 <container>`, `journalctl -u mcc-runner.service …`, and the two no-argument helpers `unseal-pat` and `checkmk-read`. The rule names the host (`hermes-diag hailmary=…`), so it does nothing on any other machine |
 | Account | `hermes-diag` | not in `docker`, `sudo`, `adm`, `systemd-journal` or `tss`; no password |
 | Its own MCC key (hailmary) | TPM handle `0x81010003`, `/usr/local/lib/hermes-diag/{unseal-pat,pass-cli}`, `~hermes-diag/.pp-session` | see section 3a |
 
@@ -41,6 +41,8 @@ The same `diag.py` runs on every target; the host's profile (by short hostname) 
 | `container-logs <name>` | last 200 lines of `tesseract-mcc-bot`, `lazarus-mcc-bot` or `mcc-n8n` |
 | `service-journal <unit>` | last 200 journal lines of `mcc-runner.service` |
 | `fit <name> [n]` | hailmary only: the owner's fitness, health and lab data. Each of 36 names maps to ONE fixed GET on MCC's local `http://127.0.0.1:5679/api/life/...` (data files only; no Garmin call, no writes); `n` = a capped day/week/month count or, for `activity-compare`, a numeric activity id. `rides`/`activities` come as a compact table and `labs` without the point history, so they fit the 64 KB cap. Owner approved 2026-10-29, including anxiety and labs |
+| `monitoring` | CheckMK: hosts that are down and every check that is not OK, with age, acknowledged / planned downtime, and the names of all monitored hosts |
+| `monitoring-host <name>` | CheckMK: every check of one monitored host, problems first (servers, VM backups, UPS, NAS, switches) |
 | `help` | this list |
 
 The allowlists live in `diag.py` (`CONTAINERS`, `UNITS`); `install.sh` generates the sudoers rules from the same file, so they cannot drift apart. Output is sent to the AI provider as part of the conversation, which is why secret-looking text is redacted first. Redaction is pattern-based and cannot be perfect.
@@ -87,6 +89,12 @@ Live on hailmary since 2026-11-12, verified from the Hermes container (`hdiag ha
 
 Compromise runbook: delete `~hermes-diag/.pp-session`, revoke the PAT, rotate `MCC - MCC_TOKEN_HERMES_DIAG` (MCC reloads it on its next start). Undo: see the top of `enable-mcc-key.sh`.
 
+### 3b. Updating the gate (hailmary)
+
+`sudo ~/devops/github/linux_dotfiles/scripts/hermes-diag/update-gate.sh` installs the repo's `diag.py`, `checkmk-read` and sudoers file, tests through the real gate, and puts the old gate and sudoers file back if the test fails.
+
+CheckMK is read through `checkmk-read`, root-owned, with two constant Livestatus `GET` queries and no arguments. Livestatus also accepts commands (acknowledge, downtime), so the account never reaches `lq` itself. No CheckMK password or key is used.
+
 ## 4. Traceability and logging
 
 - Every request, accepted or rejected, is written to syslog as `hermes-diag` with the client address, outcome, size, time and the (escaped) request text. Syslog ships to Graylog.
@@ -109,6 +117,7 @@ The tests cover hostile requests, each validation layer on its own, exact comman
 
 | Rev | Date | Commit | Change |
 |---|---|---|---|
+| 9 | 2027-01-01 | v1.60.0 | `monitoring` and `monitoring-host <name>`: CheckMK state, read-only, no new secret (`checkmk-read`, one exact sudo rule); `update-gate.sh`. 157 tests; the output was also checked against live CheckMK data. |
 | 8 | 2026-11-12 20:03 | v1.16.2 | Setup step 1: item-only grant through `pass-cli` (the app grants only vaults; revoke a vault grant first); live on hailmary, verified from Hermes. |
 | 7 | 2026-11-12 19:20 | v1.16.1 | Session folder from the account's own home (not `$HOME`); self-test with `sudo -H`. 144 tests. |
 | 6 | 2026-11-12 19:19 | v1.16.0 | Own MCC key (run 4): `enable-mcc-key.sh`, `unseal-pat` (TPM `0x81010003`), Bearer key on the runner calls, unseal sudo rule; fetch functions looked up at call time (a test reached the live runner); hailmary's installed gate still had the pre-rename container names (fixed by the next `enable-mcc-key.sh`). 143 tests. |

@@ -24,6 +24,8 @@ its OS (Linux or macOS):
                                         fit <name> [n]                the owner's fitness/health/labs data: fixed
                                                                       GETs on the MCC runner's local /api/life API
                                                                       (owner OK 2026-10-29, incl. anxiety + labs)
+                                        monitoring                    CheckMK: what is not OK on any monitored host
+                                        monitoring-host <name>        CheckMK: every check of one monitored host
 Python 3.9 compatible on purpose (macOS ships 3.9).
 """
 
@@ -54,6 +56,9 @@ LIFE_API = "http://127.0.0.1:5679/api/life/"
 LIB = "/usr/local/lib/hermes-diag"
 UNSEAL = LIB + "/unseal-pat"
 PASS_CLI = LIB + "/pass-cli"
+# CheckMK state (hailmary only). Livestatus can also take COMMANDs, so the account never gets `lq`: the root-owned
+# helper runs two constant GET queries and takes no arguments (one exact sudo rule, as UNSEAL).
+CHECKMK_READ = LIB + "/checkmk-read"
 PAT_HANDLE = "0x81010003"
 MCC_KEY_TITLE = "MCC - MCC_TOKEN_HERMES_DIAG"
 
@@ -114,11 +119,12 @@ PROFILES = {
     "hailmary": {
         "mcc": True,
         "fitness": True,
+        "checkmk": True,
         "containers": ("tesseract-mcc-bot", "lazarus-mcc-bot", "mcc-n8n"),
         "units": ("mcc-runner.service",),
     },
 }
-DEFAULT_PROFILE = {"mcc": False, "fitness": False, "containers": (), "units": ()}
+DEFAULT_PROFILE = {"mcc": False, "fitness": False, "checkmk": False, "containers": (), "units": ()}
 
 # Names kept for the sudoers generator and existing callers (hailmary's lists).
 CONTAINERS = PROFILES["hailmary"]["containers"]
@@ -236,6 +242,8 @@ def available_commands(profile, osname):
     cmds = ["help"] + [c for c, per_os in GENERIC.items() if osname in per_os]
     if profile.get("mcc"):
         cmds += ["status", "component <name>"]
+    if profile.get("checkmk"):
+        cmds += ["monitoring", "monitoring-host <name>"]
     if profile.get("containers"):
         cmds.append("container-logs <name>")
     if profile.get("units"):
@@ -246,8 +254,8 @@ def available_commands(profile, osname):
     return cmds
 
 
-NO_ARG = set(["help", "status"]) | set(GENERIC)
-ONE_ARG = set(["component", "container-logs", "service-journal"])
+NO_ARG = set(["help", "status", "monitoring"]) | set(GENERIC)
+ONE_ARG = set(["component", "monitoring-host", "container-logs", "service-journal"])
 
 
 def parse(request):
@@ -289,6 +297,10 @@ def parse(request):
 
 class KeyUnavailable(Exception):
     """This account's MCC key could not be read (the message is safe to show: it never holds a secret)."""
+
+
+class Unavailable(Exception):
+    """A data source did not answer (the message is safe to show)."""
 
 
 def _home():
@@ -409,6 +421,65 @@ def _run(argv):
     return p.stdout.decode("utf-8", "replace")
 
 
+HOST_STATE = {0: "UP", 1: "DOWN", 2: "UNREACHABLE"}
+SERVICE_STATE = {0: "OK", 1: "WARN", 2: "CRIT", 3: "UNKNOWN"}
+
+
+def _checkmk(run):
+    """(hosts, services) as lists of dicts, from the helper's two JSON lines."""
+    lines = run(["sudo", "-n", CHECKMK_READ]).splitlines()
+    try:
+        hosts, services = json.loads(lines[0]), json.loads(lines[1])
+    except (ValueError, IndexError):
+        raise Unavailable("CheckMK did not answer")
+    hosts = [dict(zip(("name", "state", "since", "ack", "downtime"), h)) for h in hosts]
+    services = [dict(zip(("host", "name", "state", "since", "ack", "downtime", "host_downtime", "output"), s))
+                for s in services]
+    return hosts, services
+
+
+def _since(ts):
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(ts)) if ts else "never"
+
+
+def _notes(row):
+    notes = ["acknowledged"] if row["ack"] else []
+    if row["downtime"] or row.get("host_downtime"):
+        notes.append("planned downtime")
+    return " (%s)" % ", ".join(notes) if notes else ""
+
+
+def _service_line(s):
+    return "- %s: %s since %s%s: %s" % (s["name"], SERVICE_STATE.get(s["state"], s["state"]), _since(s["since"]),
+                                        _notes(s), " ".join(str(s["output"]).split())[:300])
+
+
+def _monitoring(hosts, services):
+    down = [h for h in hosts if h["state"]]
+    bad = [s for s in services if s["state"]]
+    out = ["CheckMK: %d hosts, %d not up; %d checks, %d not OK" % (len(hosts), len(down), len(services), len(bad))]
+    out += ["HOST %s: %s since %s%s" % (h["name"], HOST_STATE.get(h["state"], h["state"]), _since(h["since"]), _notes(h))
+            for h in sorted(down, key=lambda h: h["name"])]
+    for host in sorted(set(s["host"] for s in bad)):
+        out.append("%s:" % host)
+        rows = [s for s in bad if s["host"] == host]
+        out += [_service_line(s) for s in sorted(rows, key=lambda s: ({2: 0, 1: 1}.get(s["state"], 2), s["name"]))]
+    out.append("All monitored hosts: " + ", ".join(sorted(h["name"] for h in hosts)))
+    return "\n".join(out) + "\n"
+
+
+def _monitoring_host(name, hosts, services):
+    host = {h["name"]: h for h in hosts}.get(name)
+    if host is None:
+        raise Rejected("no such monitored host. Hosts: " + ", ".join(sorted(h["name"] for h in hosts)))
+    rows = [s for s in services if s["host"] == name]
+    bad = [s for s in rows if s["state"]]
+    out = ["%s: %s since %s%s; %d checks, %d not OK" % (name, HOST_STATE.get(host["state"], host["state"]),
+                                                       _since(host["since"]), _notes(host), len(rows), len(bad))]
+    out += [_service_line(s) for s in sorted(rows, key=lambda s: (not s["state"], s["name"]))]
+    return "\n".join(out) + "\n"
+
+
 def _resolve(name, exists):
     for cand in BIN[name]:
         if exists(cand):
@@ -485,6 +556,12 @@ def execute(cmd, args, api_fetch=_api_fetch, run=_run, profile=None, osname=None
             raise Rejected("no such component")
         return json.dumps(comps[args[0]], indent=2, sort_keys=True, default=str) + "\n"
 
+    if cmd in ("monitoring", "monitoring-host"):
+        if not profile.get("checkmk"):
+            raise Rejected("%s is not available on this host" % cmd)
+        hosts, services = _checkmk(run)
+        return _monitoring(hosts, services) if cmd == "monitoring" else _monitoring_host(args[0], hosts, services)
+
     if cmd == "fit":
         if not profile.get("fitness"):
             raise Rejected("fit is not available on this host")
@@ -520,6 +597,8 @@ def handle(request, api_fetch=None, run=_run, profile=None, osname=None, exists=
         return 2, "hermes-diag: rejected: %s\n" % e, "rejected"
     except KeyUnavailable as e:
         return 3, "hermes-diag: MCC key: %s\n" % e, "error"
+    except Unavailable as e:
+        return 3, "hermes-diag: %s\n" % e, "error"
     except subprocess.TimeoutExpired:
         return 3, "hermes-diag: command timed out\n", "timeout"
     except Exception as e:  # never leak a traceback (it can contain paths/arguments)

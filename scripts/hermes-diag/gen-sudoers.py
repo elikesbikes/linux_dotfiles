@@ -42,6 +42,8 @@ def render():
         "# This account's OWN Proton Pass PAT (TPM handle " + diag.PAT_HANDLE + ", MCC runner key): ONE exact "
         "command, no arguments (\"\" = none allowed).\n"
         f"{ACCOUNT} {SUDO_HOST}=(root) NOPASSWD: {diag.UNSEAL} \"\"\n"
+        "# CheckMK state through a root-owned helper with constant read-only queries: ONE exact command, no arguments.\n"
+        f"{ACCOUNT} {SUDO_HOST}=(root) NOPASSWD: {diag.CHECKMK_READ} \"\"\n"
     )
 
 

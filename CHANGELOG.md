@@ -7,6 +7,12 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.60.0] - 2027-01-01
+
+### Added
+- `scripts/hermes-diag/`: `monitoring` and `monitoring-host <name>` let Hermes read CheckMK (servers, backups, UPS, NAS)
+  through a root-owned, constant-query helper. No new secret. `update-gate.sh` installs it on hailmary with a rollback.
+
 ## [v1.59.0] - 2027-01-01
 
 ### Added

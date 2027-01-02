@@ -581,3 +581,64 @@ def test_pass_cli_home_is_the_accounts_own_not_dollar_home(monkeypatch):
     import pwd
     home = pwd.getpwuid(os.getuid()).pw_dir
     assert seen[0]["HOME"] == home and seen[0]["PROTON_PASS_SESSION_DIR"] == os.path.join(home, ".pp-session")
+
+
+# ---------------------------------------------------------------- CheckMK (monitoring, monitoring-host)
+
+CMK_HOSTS = [["pve-a", 0, 1700000000, 0, 0], ["nvr-x", 1, 1700000000, 0, 0], ["ups-a", 0, 1700000000, 0, 0]]
+CMK_SERVICES = [
+    ["pve-a", "Memory", 2, 1700000000, 1, 0, 0, "4 KiB\ncorrupted token=hunter2secret"],
+    ["pve-a", "CPU load", 0, 1700000000, 0, 0, 0, "fine"],
+    ["nvr-x", "Blue Iris", 1, 0, 0, 1, 0, "no answer"],
+    ["ups-a", "Battery", 0, 1700000000, 0, 0, 0, "100%"],
+]
+CMK_OUT = json.dumps(CMK_HOSTS) + "\n" + json.dumps(CMK_SERVICES) + "\n"
+
+
+def test_monitoring_lists_only_problems_and_every_host_name():
+    code, text, _, spy = go("monitoring", Spy(CMK_OUT))
+    assert code == 0 and spy.calls == [["sudo", "-n", diag.CHECKMK_READ]]
+    assert "3 hosts, 1 not up; 4 checks, 2 not OK" in text and "HOST nvr-x: DOWN" in text
+    assert "Memory: CRIT" in text and "(acknowledged)" in text and "(planned downtime)" in text
+    assert "CPU load" not in text and "Battery" not in text
+    assert text.splitlines()[-1] == "All monitored hosts: nvr-x, pve-a, ups-a"
+
+
+def test_monitoring_host_shows_all_its_checks_problems_first_and_redacts():
+    code, text, _, _ = go("monitoring-host pve-a", Spy(CMK_OUT))
+    assert code == 0 and text.index("Memory: CRIT") < text.index("CPU load: OK")
+    assert "hunter2secret" not in text and "nvr-x" not in text
+    assert "corrupted" in text and len(text.splitlines()) == 3   # a newline in a check's output cannot add lines
+
+
+def test_monitoring_host_unknown_name_is_rejected_and_never_reaches_the_command():
+    code, text, outcome, spy = go("monitoring-host nosuch", Spy(CMK_OUT))
+    assert (code, outcome) == (2, "rejected") and "Hosts: nvr-x, pve-a, ups-a" in text
+    assert spy.calls == [["sudo", "-n", diag.CHECKMK_READ]]
+
+
+@pytest.mark.parametrize("bad", ["monitoring x", "monitoring-host", "monitoring-host a b", "monitoring-host a;id"])
+def test_monitoring_bad_requests_run_nothing(bad):
+    code, _, _, spy = go(bad, Spy(CMK_OUT))
+    assert code == 2 and spy.calls == []
+
+
+@pytest.mark.parametrize("out", ["", "sudo: a password is required\n", "[]\n"])
+def test_monitoring_says_so_when_checkmk_does_not_answer(out):
+    code, text, outcome, _ = go("monitoring", Spy(out))
+    assert (code, outcome) == (3, "error") and text == "hermes-diag: CheckMK did not answer\n"
+
+
+def test_monitoring_only_on_the_checkmk_host():
+    code, text, _ = diag.handle("monitoring", run=Spy(CMK_OUT), profile=diag.DEFAULT_PROFILE)
+    assert code == 2 and "not available on this host" in text
+
+
+def test_checkmk_helper_is_constant_and_read_only():
+    text = open(os.path.join(os.path.dirname(__file__), "checkmk-read")).read()
+    code = "\n".join(l for l in text.splitlines() if not l.startswith("#"))
+    assert "$" not in code and "COMMAND" not in code and code.count("GET ") == 2
+
+
+def test_sudoers_checkmk_rule_takes_no_arguments():
+    assert 'NOPASSWD: /usr/local/lib/hermes-diag/checkmk-read ""\n' in open(_repo_sudoers()).read()

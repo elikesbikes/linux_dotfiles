@@ -9,3 +9,5 @@ Defaults:hermes-diag !requiretty, logfile=/var/log/sudo-hermes-diag.log
 hermes-diag hailmary=(root) NOPASSWD: HERMES_DIAG
 # This account's OWN Proton Pass PAT (TPM handle 0x81010003, MCC runner key): ONE exact command, no arguments ("" = none allowed).
 hermes-diag hailmary=(root) NOPASSWD: /usr/local/lib/hermes-diag/unseal-pat ""
+# CheckMK state through a root-owned helper with constant read-only queries: ONE exact command, no arguments.
+hermes-diag hailmary=(root) NOPASSWD: /usr/local/lib/hermes-diag/checkmk-read ""

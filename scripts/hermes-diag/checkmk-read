@@ -1,0 +1,11 @@
+#!/bin/sh
+# Root-only helper for the hermes-diag account: print CheckMK's current state as two lines of JSON (hosts, services).
+# Reached only through one exact sudo rule (no arguments, sudoers/sudoers.d/60-hermes-diag). Livestatus also accepts
+# COMMANDs (acknowledge, downtime), so the account must never reach `lq` itself: both queries are constants here and
+# nothing from the caller (arguments, input, environment) is used.
+set -eu
+q() { /usr/bin/docker exec -i -u elikesbikes checkmk-prod-1 bash -lc lq; }
+printf 'GET hosts\nColumns: name state last_state_change acknowledged scheduled_downtime_depth\nOutputFormat: json\n\n' | q | tr -d '\n'
+echo
+printf 'GET services\nColumns: host_name description state last_state_change acknowledged scheduled_downtime_depth host_scheduled_downtime_depth plugin_output\nOutputFormat: json\n\n' | q | tr -d '\n'
+echo

@@ -1,6 +1,6 @@
 ---
-revision: 9
-updated: 2027-01-01 19:10
+revision: 10
+updated: 2027-01-01 21:45
 ---
 
 # hermes-diag: read-only diagnostics for the Hermes agent
@@ -43,6 +43,8 @@ The same `diag.py` runs on every target; the host's profile (by short hostname) 
 | `fit <name> [n]` | hailmary only: the owner's fitness, health and lab data. Each of 36 names maps to ONE fixed GET on MCC's local `http://127.0.0.1:5679/api/life/...` (data files only; no Garmin call, no writes); `n` = a capped day/week/month count or, for `activity-compare`, a numeric activity id. `rides`/`activities` come as a compact table and `labs` without the point history, so they fit the 64 KB cap. Owner approved 2026-10-29, including anxiety and labs |
 | `monitoring` | CheckMK: hosts that are down and every check that is not OK, with age, acknowledged / planned downtime, and the names of all monitored hosts |
 | `monitoring-host <name>` | CheckMK: every check of one monitored host, problems first (servers, VM backups, UPS, NAS, switches) |
+| `vulnerabilities` | Wazuh: known vulnerabilities in packages installed on each host, counted by severity, worst host first. Container images are not included |
+| `vulnerabilities-host <name>` | Wazuh: one host's counts and its 12 worst packages with Critical or High findings (version, counts, worst score, up to 3 CVE ids) |
 | `help` | this list |
 
 The allowlists live in `diag.py` (`CONTAINERS`, `UNITS`); `install.sh` generates the sudoers rules from the same file, so they cannot drift apart. Output is sent to the AI provider as part of the conversation, which is why secret-looking text is redacted first. Redaction is pattern-based and cannot be perfect.
@@ -91,9 +93,11 @@ Compromise runbook: delete `~hermes-diag/.pp-session`, revoke the PAT, rotate `M
 
 ### 3b. Updating the gate (hailmary)
 
-`sudo ~/devops/github/linux_dotfiles/scripts/hermes-diag/update-gate.sh` installs the repo's `diag.py`, `checkmk-read` and sudoers file, tests through the real gate, and puts the old gate and sudoers file back if the test fails.
+`sudo ~/devops/github/linux_dotfiles/scripts/hermes-diag/update-gate.sh` installs the repo's `diag.py`, `checkmk-read`, `wazuh-vuln-read` and sudoers file, tests through the real gate, and puts the old gate and sudoers file back if the test fails.
 
 CheckMK is read through `checkmk-read`, root-owned, with two constant Livestatus `GET` queries and no arguments. Livestatus also accepts commands (acknowledge, downtime), so the account never reaches `lq` itself. No CheckMK password or key is used.
+
+Wazuh is read through `wazuh-vuln-read`, root-owned, with two constant `_search` requests on `wazuh-states-vulnerabilities-*` and no arguments. It runs `curl` inside the indexer container with the admin client certificate that already lives there (TLS verified against the stack's own CA), so no new secret exists and nothing is stored outside the container. That certificate can also write and delete, so the account never reaches `curl` or the indexer itself. The host name of `vulnerabilities-host` is matched in `diag.py` against the hosts in the answer and never reaches the helper. Package names, versions and CVE ids are reduced to `[A-Za-z0-9._+:~-]` before printing.
 
 ## 4. Traceability and logging
 
@@ -117,6 +121,7 @@ The tests cover hostile requests, each validation layer on its own, exact comman
 
 | Rev | Date | Commit | Change |
 |---|---|---|---|
+| 10 | 2027-01-01 21:45 | v1.62.0 | `vulnerabilities` and `vulnerabilities-host <name>`: Wazuh vulnerability state, read-only, no new secret (`wazuh-vuln-read`, one exact sudo rule); `update-gate.sh` installs and self-tests it. 174 tests; the helper's two requests and the formatted output were checked against live Wazuh data on hailmary. Not tested before the owner ran `update-gate.sh`: the sudo rule and the call through the real gate. |
 | 9 | 2027-01-01 | v1.60.0 | `monitoring` and `monitoring-host <name>`: CheckMK state, read-only, no new secret (`checkmk-read`, one exact sudo rule); `update-gate.sh`. 157 tests; the output was also checked against live CheckMK data. |
 | 8 | 2026-11-12 20:03 | v1.16.2 | Setup step 1: item-only grant through `pass-cli` (the app grants only vaults; revoke a vault grant first); live on hailmary, verified from Hermes. |
 | 7 | 2026-11-12 19:20 | v1.16.1 | Session folder from the account's own home (not `$HOME`); self-test with `sudo -H`. 144 tests. |

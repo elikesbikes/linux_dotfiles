@@ -642,3 +642,85 @@ def test_checkmk_helper_is_constant_and_read_only():
 
 def test_sudoers_checkmk_rule_takes_no_arguments():
     assert 'NOPASSWD: /usr/local/lib/hermes-diag/checkmk-read ""\n' in open(_repo_sudoers()).read()
+
+
+# ---------------------------------------------------------------- Wazuh (vulnerabilities, vulnerabilities-host)
+
+def _vb(host, **sev):
+    return {"key": host, "doc_count": sum(sev.values()), "s": {"buckets": [{"key": k.replace("unrated", "-"), "doc_count": n}
+                                                                            for k, n in sev.items()]}}
+
+
+def _pkg(name, version, crit, high, score, cves):
+    return {"key": name, "doc_count": crit + high, "m": {"value": score}, "v": {"buckets": [{"key": version, "doc_count": 1}]},
+            "s": {"buckets": [{"key": "Critical", "doc_count": crit}, {"key": "High", "doc_count": high}]},
+            "c": {"buckets": [{"key": c, "doc_count": 1} for c in cves]}}
+
+
+WZ_COUNTS = {"hits": {"total": {"value": 40}}, "aggregations": {"h": {"buckets": [
+    _vb("web-a", High=20, Medium=5, unrated=3), _vb("pve-a", Critical=2, High=9, Low=1)]}}}
+WZ_WORST = {"aggregations": {"h": {"buckets": [
+    {"key": "pve-a", "p": {"buckets": [_pkg("openssl", "3.0.1", 2, 5, 9.8, ["CVE-2026-1", "CVE-2026-2", "CVE-2026-3"]),
+                                       _pkg("curl\n- fake: line $(id)", "8.1", 0, 1, 7.5, ["CVE-2026-9"])]}}]}}}
+WZ_OUT = json.dumps(WZ_COUNTS) + "\n" + json.dumps(WZ_WORST) + "\n"
+
+
+def test_vulnerabilities_totals_and_hosts_worst_first():
+    code, text, _, spy = go("vulnerabilities", Spy(WZ_OUT))
+    assert code == 0 and spy.calls == [["sudo", "-n", diag.WAZUH_VULN_READ]]
+    lines = text.splitlines()
+    assert lines[0] == "Wazuh: 40 known vulnerabilities on 2 hosts: 2 critical, 29 high, 5 medium, 1 low, 3 unrated"
+    assert "container images are not included" in lines[1]
+    assert lines[2] == "- pve-a: 2 critical, 9 high, 0 medium, 1 low"
+    assert lines[3] == "- web-a: 0 critical, 20 high, 5 medium, 0 low, 3 unrated"
+
+
+def test_vulnerabilities_host_lists_packages_and_cannot_be_made_to_add_lines():
+    code, text, _, _ = go("vulnerabilities-host pve-a", Spy(WZ_OUT))
+    lines = text.splitlines()
+    assert code == 0 and len(lines) == 4 and lines[0] == "pve-a: 2 critical, 9 high, 0 medium, 1 low"
+    assert lines[2] == "- openssl 3.0.1: 2 critical, 5 high, worst score 9.8: CVE-2026-1, CVE-2026-2, CVE-2026-3 and 4 more"
+    assert lines[3].startswith("- curl-fake:lineid 8.1: 0 critical, 1 high") and "$" not in text and "web-a" not in text
+
+
+def test_vulnerabilities_host_without_critical_or_high_packages():
+    code, text, _, _ = go("vulnerabilities-host web-a", Spy(WZ_OUT))
+    assert code == 0 and text.splitlines()[1] == "Worst 0 packages by score (Critical and High only):"
+
+
+def test_vulnerabilities_host_unknown_name_is_rejected():
+    code, text, outcome, spy = go("vulnerabilities-host nosuch", Spy(WZ_OUT))
+    assert (code, outcome) == (2, "rejected") and "Hosts: pve-a, web-a" in text
+    assert spy.calls == [["sudo", "-n", diag.WAZUH_VULN_READ]]
+
+
+@pytest.mark.parametrize("bad", ["vulnerabilities x", "vulnerabilities-host", "vulnerabilities-host a b",
+                                 "vulnerabilities-host a;id", "vulnerabilities-host *"])
+def test_vulnerabilities_bad_requests_run_nothing(bad):
+    code, _, _, spy = go(bad, Spy(WZ_OUT))
+    assert code == 2 and spy.calls == []
+
+
+@pytest.mark.parametrize("out", ["", "sudo: a password is required\n", "{}\n{}\n", "[]\n[]\n",
+                                 '{"error":{"type":"security_exception"}}\n\n'])
+def test_vulnerabilities_says_so_when_wazuh_does_not_answer(out):
+    code, text, outcome, _ = go("vulnerabilities", Spy(out))
+    assert (code, outcome) == (3, "error") and text == "hermes-diag: Wazuh did not answer\n"
+
+
+def test_vulnerabilities_only_on_the_wazuh_host():
+    code, text, _ = diag.handle("vulnerabilities", run=Spy(WZ_OUT), profile=diag.DEFAULT_PROFILE)
+    assert code == 2 and "not available on this host" in text
+
+
+def test_wazuh_helper_is_constant_and_read_only():
+    text = open(os.path.join(os.path.dirname(__file__), "wazuh-vuln-read")).read()
+    code = "\n".join(l for l in text.splitlines() if not l.startswith("#"))
+    assert "$" not in code and code.count("/_search?") == 2 and code.count("wazuh-states-vulnerabilities-*/_search") == 2
+    for word in ("DELETE", "PUT", "_bulk", "_update", "_delete", "_doc", "script", " -k ", "--insecure"):
+        assert word not in code, word
+    assert code.count("-X POST") == 2 and code.count(" -m 6 ") == 2 and code.count("--max-filesize") == 2
+
+
+def test_sudoers_wazuh_rule_takes_no_arguments():
+    assert 'NOPASSWD: /usr/local/lib/hermes-diag/wazuh-vuln-read ""\n' in open(_repo_sudoers()).read()

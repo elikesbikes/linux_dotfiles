@@ -7,6 +7,15 @@ This project follows a pragmatic versioning model inspired by
 
 ---
 
+## [v1.62.0] - 2027-01-01
+
+### Added
+- `scripts/hermes-diag`: `vulnerabilities` and `vulnerabilities-host <name>` on hailmary (linux_dotfiles#95). Hermes
+  can answer "how many critical vulnerabilities do we have" from Wazuh. Read-only through the root-owned helper
+  `wazuh-vuln-read` (two constant searches, no arguments, the indexer's own admin certificate inside its container,
+  no new secret) and one exact sudo rule. `update-gate.sh` installs and self-tests it. Live after the owner runs
+  `sudo scripts/hermes-diag/update-gate.sh` on hailmary.
+
 ## [v1.61.0] - 2027-01-01
 
 ### Added
